@@ -1,10 +1,10 @@
 from dataclasses import dataclass
+
 from .AddedCommentUser import AddedCommentUser
 
 
 @dataclass
 class AddedComment:
-
     """
     Stores information about the comment you posted e.g. - Comment ID, Text, Comment Type etc.
     """

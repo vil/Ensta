@@ -1,7 +1,8 @@
+from dataclasses import dataclass
+from typing import Any
+
 from .BaseResponseData import BaseResponseData
 from .Shared import SharingFrictionInfo
-from typing import Any, List
-from dataclasses import dataclass
 
 
 @dataclass
@@ -34,8 +35,8 @@ class PostDetail(BaseResponseData):
     ad_id: Any
     taken_at: int
     inventory_source: Any
-    video_versions: List
-    facepile_top_likers: List
+    video_versions: list
+    facepile_top_likers: list
     is_dash_eligible: int
     number_of_qualities: int
     video_dash_manifest: str
@@ -61,7 +62,7 @@ class PostDetail(BaseResponseData):
     clips_attribution_info: Any
     has_liked: bool
     carousel_parent_id: Any
-    top_likers: List[str]
+    top_likers: list[str]
     like_count: int
     view_count: Any
     owner: Any
@@ -86,7 +87,7 @@ class PostDetail(BaseResponseData):
     affiliate_info: Any
     preview: Any
     comment_count: int
-    comments: List[Comment]
+    comments: list[Comment]
     boosted_status: str
     boost_unavailable_identifier: Any
     boost_unavailable_reason: Any

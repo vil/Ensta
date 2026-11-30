@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Liker:
-
     user_id: str = None
     username: str = None
     full_name: str = None

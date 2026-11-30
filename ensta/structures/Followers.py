@@ -1,10 +1,10 @@
 from dataclasses import dataclass
+
 from .Follower import Follower
 
 
 @dataclass
 class Followers:
-
     """
     Stores fetched followers information e.g. - List, Next Cursor, List Length, etc.
     """

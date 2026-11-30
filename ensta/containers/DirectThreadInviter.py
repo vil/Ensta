@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass(frozen=False)
 class DirectThreadInviter:
-
     user_id: str = None
     username: str = None
     full_name: str = None

@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class AddedCommentUser:
-
     """
     Stores information of user who added the comment (you) e.g. - User ID, Username, Full Name, etc.
     """

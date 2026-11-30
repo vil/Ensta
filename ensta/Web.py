@@ -1,24 +1,25 @@
-import os
 import json
-from .WebSession import WebSession
-from .lib.Exceptions import SessionError
+import os
+from collections.abc import Callable
+
 from .Authentication import new_session_id
+from .lib.Exceptions import SessionError
+from .WebSession import WebSession
 
 
 # noinspection PyMissingConstructor
 class Web(WebSession):
-
     DEFAULT_FILE: str = "ensta-session.json"
 
-    identifier: str = None
-    password: str = None
+    identifier: str
+    password: str
 
-    save: any = None
-    load: any = None
+    save: Callable[[str], None] | None = None
+    load: Callable[[], str] | None = None
     file: str | None = None
 
-    proxy: dict[str, str] = None
-    totp_token: str = None
+    proxy: dict[str, str] | None = None
+    totp_token: str | None = None
 
     skip_auth_verification: bool
 
@@ -26,14 +27,13 @@ class Web(WebSession):
         self,
         identifier: str,
         password: str,
-        file: str = None,
-        save: any = None,
-        load: any = None,
-        proxy: dict[str, str] = None,
-        totp_token: str = None,
-        skip_auth_verification: bool = False
+        file: str | None = None,
+        save: Callable[[str], None] | None = None,
+        load: Callable[[], str] | None = None,
+        proxy: dict[str, str] | None = None,
+        totp_token: str | None = None,
+        skip_auth_verification: bool = False,
     ) -> None:
-
         """
         Login using your username/email and password.
         :param identifier: Your Instagram Username or Email
@@ -54,68 +54,84 @@ class Web(WebSession):
         self.totp_token = totp_token
         self.skip_auth_verification = skip_auth_verification
 
-        if self.file is None and self.load is None: self.file: str = self.DEFAULT_FILE
+        if self.file is None and self.load is None:
+            self.file: str = self.DEFAULT_FILE
         self.load_session()
 
-    def load_session(self, sid: str = None) -> any:
+    def load_session(self, sid: str | None = None) -> None:
         if self.file is None and self.load is None and sid is None:
-            raise Exception("Neither Load Function nor File Name was passed to load SessionId.")
+            raise SessionError(
+                "Neither a load function nor a session file was provided."
+            )
 
         if sid:
             try:
                 super().__init__(
                     session_data=sid,
                     proxy=self.proxy,
-                    skip_auth_verification=self.skip_auth_verification
+                    skip_auth_verification=self.skip_auth_verification,
                 )
-            except SessionError: return self.new_session()
+            except SessionError:
+                return self.new_session()
 
         elif self.load:
             session_data: str = self.load().strip()
 
-            if session_data == "": return self.new_session()
+            if session_data == "":
+                return self.new_session()
             else:
                 try:
                     super().__init__(
                         session_data=session_data,
                         proxy=self.proxy,
-                        skip_auth_verification=self.skip_auth_verification
+                        skip_auth_verification=self.skip_auth_verification,
                     )
-                except SessionError: return self.new_session()
+                except SessionError:
+                    return self.new_session()
 
         elif self.file:
-            if not os.path.exists(self.file): return self.new_session()
+            if not os.path.exists(self.file):
+                return self.new_session()
 
             with open(self.file, "r") as reading:
-                if (session_data := reading.read().strip()) == "": return self.new_session()
+                if (session_data := reading.read().strip()) == "":
+                    return self.new_session()
 
                 else:
-                    # noinspection PyBroadException
                     try:
-                        if json.loads(session_data)["identifier"] != self.identifier: raise Exception()
+                        stored_identifier = json.loads(session_data)["identifier"]
+                    except (json.JSONDecodeError, KeyError):
+                        return self.new_session()
+
+                    if stored_identifier != self.identifier:
+                        return self.new_session()
+
+                    try:
                         super().__init__(
                             session_data=session_data,
                             proxy=self.proxy,
-                            skip_auth_verification=self.skip_auth_verification
+                            skip_auth_verification=self.skip_auth_verification,
                         )
-                    except Exception: return self.new_session()
+                    except SessionError:
+                        return self.new_session()
 
     def new_session(self) -> None:
         session_data: str = new_session_id(
             user_identifier=self.identifier,
             password=self.password,
             proxy=self.proxy,
-            totp_token=self.totp_token
+            totp_token=self.totp_token,
         )
-        
-        if self.save: self.save(session_data)
+
+        if self.save:
+            self.save(session_data)
 
         if self.file:
-            with open(self.file, "w") as writing: writing.write(
-                json.dumps(
-                    json.loads(session_data),
-                    indent=4
-                )
-            )
+            with open(self.file, "w") as writing:
+                writing.write(json.dumps(json.loads(session_data), indent=4))
 
-        self.load_session(session_data)
+        super().__init__(
+            session_data=session_data,
+            proxy=self.proxy,
+            skip_auth_verification=self.skip_auth_verification,
+        )

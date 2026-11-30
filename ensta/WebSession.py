@@ -1,60 +1,78 @@
-import mimetypes
-from ensta.MediaResolver import MediaResolver
-import tempfile
-from functools import partial, partialmethod
 import json
+import mimetypes
 import random
 import string
+import tempfile
+from collections.abc import Generator
+from functools import partialmethod
+from json import JSONDecodeError
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
+
 import requests
 from moviepy import VideoFileClip
-from uuid import uuid4
-from .Guest import Guest
-from pathlib import Path
-from json import JSONDecodeError
+from PIL import Image
+from pyquery import PyQuery
+
+from ensta.lib.Searcher import create_search_obj, search_comments
+from ensta.MediaResolver import MediaResolver
+
+from .containers import (
+    FollowedStatus,
+    FollowPerson,
+    PhotoUpload,
+    ReelUpload,
+    UnfollowedStatus,
+)
 from .containers.Liker import Liker
 from .containers.Likers import Likers
 from .containers.Post import Post
-from collections.abc import Generator
-from .containers.ProfileHost import ProfileHost
-from .containers.PrivateInfo import PrivateInfo
 from .containers.PostDetail import PostDetail
-from .containers import (FollowedStatus, UnfollowedStatus, FollowPerson, PhotoUpload, ReelUpload)
+from .containers.PrivateInfo import PrivateInfo
+from .containers.ProfileHost import ProfileHost
+from .Guest import Guest
 from .lib import (
-    SessionError,
-    NetworkError,
-    IdentifierError,
-    DevelopmentError,
     APIError,
     ConversionError,
-    RateLimitedError
+    DevelopmentError,
+    FileTypeError,
+    IdentifierError,
+    NetworkError,
+    RateLimitedError,
+    SessionError,
 )
-from PIL import Image
-from ensta.lib.Searcher import create_search_obj, search_comments
-from urllib.parse import urlparse, parse_qs
-from .Utils import time_id, fb_uploader
 from .lib.WebHeaders import (
-    USER_AGENT, IG_APP_ID, ASBD_ID, PROFILE_POSTS_DOC_ID, PROFILE_POSTS_CONNECTION,
-    client_hints, csrf_token_from, describe_response,
+    ASBD_ID,
+    IG_APP_ID,
+    PROFILE_POSTS_CONNECTION,
+    PROFILE_POSTS_DOC_ID,
+    USER_AGENT,
+    client_hints,
+    csrf_token_from,
+    describe_response,
 )
-from pyquery import PyQuery
+from .Utils import fb_uploader, time_id
 
 USERNAME, UID = 0, 1
 
 
 IMAGE_RUPLOAD_PARAMS = {
-    "retry_context": "{\"num_step_auto_retry\": 0, \"num_reupload\": 0, \"num_step_manual_retry\": 0}",
+    "retry_context": '{"num_step_auto_retry": 0, "num_reupload": 0, "num_step_manual_retry": 0}',
     "media_type": "1",
-    "image_compression": json.dumps({"lib_name": "moz", "lib_version": "3.1.m", "quality": 80})
+    "image_compression": json.dumps(
+        {"lib_name": "moz", "lib_version": "3.1.m", "quality": 80}
+    ),
 }
 
 REEL_RUPLOAD_PARAMS = {
-    "retry_context": "{\"num_step_auto_retry\": 0, \"num_reupload\": 0, \"num_step_manual_retry\": 0}",
+    "retry_context": '{"num_step_auto_retry": 0, "num_reupload": 0, "num_step_manual_retry": 0}',
     "is_clips_video": "1",
     "media_type": "2",
 }
 
 CAROUSEL_VIDEO_RUPLOAD_PARAMS = {
-    "retry_context": "{\"num_step_auto_retry\": 0, \"num_reupload\": 0, \"num_step_manual_retry\": 0}",
+    "retry_context": '{"num_step_auto_retry": 0, "num_reupload": 0, "num_step_manual_retry": 0}',
     "is_unified_video": "0",
     "is_clips_video": "0",
     "is_sidecar": "1",
@@ -63,7 +81,6 @@ CAROUSEL_VIDEO_RUPLOAD_PARAMS = {
 
 
 class WebSession:
-
     session_data: str
     request_session: requests.Session
     insta_app_id: str = IG_APP_ID
@@ -75,27 +92,32 @@ class WebSession:
     username: str
     identifier: str
     user_agent: str = USER_AGENT
-    private_user_agent: str = "Instagram 269.0.0.18.75 Android (26/8.0.0; 480dpi; 1080x1920; " \
-                              "OnePlus; 6T Dev; devitron; qcom; en_US; 314665256)"
+    private_user_agent: str = (
+        "Instagram 269.0.0.18.75 Android (26/8.0.0; 480dpi; 1080x1920; "
+        "OnePlus; 6T Dev; devitron; qcom; en_US; 314665256)"
+    )
     media_resolver: MediaResolver = None
 
     def __init__(
         self,
         session_data: str,
-        proxy: dict[str, str] = None,
+        proxy: dict[str, str] | None = None,
         skip_auth_verification: bool = False,
-        media_resolver: MediaResolver = None,
+        media_resolver: MediaResolver | None = None,
     ) -> None:
 
         self.session_data = session_data
-        self.csrf_token = "".join(random.choices(string.ascii_letters + string.digits, k=32))
+        self.csrf_token = "".join(
+            random.choices(string.ascii_letters + string.digits, k=32)
+        )
         self.request_session = requests.Session()
         self.request_session.headers["user-agent"] = self.user_agent
         # Instagram hands out the real www-claim on any authenticated response;
         # remember it so subsequent requests look like the same browser tab.
         self.request_session.hooks["response"].append(self._remember_www_claim)
 
-        if proxy is not None: self.request_session.proxies.update(proxy)
+        if proxy is not None:
+            self.request_session.proxies.update(proxy)
 
         session_data_json: dict = json.loads(session_data)
 
@@ -120,14 +142,18 @@ class WebSession:
             ("csrftoken", self.csrf_token),
         ):
             if value is not None:
-                self.request_session.cookies.set(name, value, domain=".instagram.com", path="/")
+                self.request_session.cookies.set(
+                    name, value, domain=".instagram.com", path="/"
+                )
 
         if not skip_auth_verification and not self.authenticated():
             raise SessionError(
                 "SessionID expired. If you used a saved session, delete ensta-session.txt file and try again"
             )
-        
-        self.media_resolver = media_resolver if media_resolver is not None else MediaResolver()
+
+        self.media_resolver = (
+            media_resolver if media_resolver is not None else MediaResolver()
+        )
 
     def _remember_www_claim(self, response: requests.Response, *args, **kwargs) -> None:
         claim = response.headers.get("x-ig-set-www-claim")
@@ -157,11 +183,11 @@ class WebSession:
             "x-ig-www-claim": self.x_ig_www_claim,
             "x-requested-with": "XMLHttpRequest",
             "Referer": "https://www.instagram.com/accounts/edit/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
         http_response = self.request_session.get(
             "https://www.instagram.com/api/v1/accounts/edit/web_form_data/",
-            headers=request_headers
+            headers=request_headers,
         )
 
         try:
@@ -178,13 +204,16 @@ class WebSession:
         """
 
         conversion_success, identifier = self._identifier(identifier, UID)
-        if not conversion_success: raise ConversionError(f"Can't convert identifier \"{identifier}\" into 'UID'.")
+        if not conversion_success:
+            raise ConversionError(
+                f"Can't convert identifier \"{identifier}\" into 'UID'."
+            )
 
         # Actual Request
         body_json = {
             "container_module": "profile",
-            "nav_chain": f"PolarisProfileNestedContentRoot:profilePage:1:via_cold_start",
-            "user_id": identifier
+            "nav_chain": "PolarisProfileNestedContentRoot:profilePage:1:via_cold_start",
+            "user_id": identifier,
         }
         request_headers = {
             "accept": "*/*",
@@ -203,28 +232,37 @@ class WebSession:
             "x-instagram-ajax": "1007616494",
             "x-requested-with": "XMLHttpRequest",
             "Referer": f"https://www.instagram.com/{''.join(random.choices(string.ascii_lowercase, k=5))}/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         try:
             http_response = self.request_session.post(
                 f"https://www.instagram.com/api/v1/friendships/create/{identifier}/",
                 headers=request_headers,
-                data=body_json
+                data=body_json,
             )
             response_json = http_response.json()
 
             if "status" in response_json:
-                if response_json["status"] == "ok" and "friendship_status" in response_json:
-                    if "following" in response_json["friendship_status"] \
-                            and "outgoing_request" in response_json["friendship_status"] \
-                            and "followed_by" in response_json["friendship_status"] \
-                            and "previous_following" in response_json:
+                if (
+                    response_json["status"] == "ok"
+                    and "friendship_status" in response_json
+                ):
+                    if (
+                        "following" in response_json["friendship_status"]
+                        and "outgoing_request" in response_json["friendship_status"]
+                        and "followed_by" in response_json["friendship_status"]
+                        and "previous_following" in response_json
+                    ):
                         return FollowedStatus(
                             following=response_json["friendship_status"]["following"],
-                            follow_requested=response_json["friendship_status"]["outgoing_request"],
-                            is_my_follower=response_json["friendship_status"]["followed_by"],
-                            previous_following=response_json["previous_following"]
+                            follow_requested=response_json["friendship_status"][
+                                "outgoing_request"
+                            ],
+                            is_my_follower=response_json["friendship_status"][
+                                "followed_by"
+                            ],
+                            previous_following=response_json["previous_following"],
                         )
                 else:
                     if response_json["status"] != "ok":
@@ -232,10 +270,12 @@ class WebSession:
                             raise NetworkError(
                                 "Spam Detected: Your actions are being limited by Instagram. Please slow down."
                             )
-                        
-                        raise NetworkError("Response \"Status\" not ok.")
-                    
-                    raise NetworkError("'friendship_status' attribute not in response json.")
+
+                        raise NetworkError('Response "Status" not ok.')
+
+                    raise NetworkError(
+                        "'friendship_status' attribute not in response json."
+                    )
             else:
                 raise NetworkError("'status' attribute not in response json.")
         except JSONDecodeError:
@@ -249,13 +289,16 @@ class WebSession:
         """
 
         conversion_success, identifier = self._identifier(identifier, UID)
-        if not conversion_success: raise ConversionError(f"Can't convert identifier \"{identifier}\" into 'UID'.")
+        if not conversion_success:
+            raise ConversionError(
+                f"Can't convert identifier \"{identifier}\" into 'UID'."
+            )
 
         # Actual Request
         body_json = {
             "container_module": "profile",
-            "nav_chain": f"PolarisProfileRoot:profilePage:1:via_cold_start",
-            "user_id": identifier
+            "nav_chain": "PolarisProfileRoot:profilePage:1:via_cold_start",
+            "user_id": identifier,
         }
         request_headers = {
             "accept": "*/*",
@@ -274,40 +317,53 @@ class WebSession:
             "x-instagram-ajax": "1007616494",
             "x-requested-with": "XMLHttpRequest",
             "Referer": f"https://www.instagram.com/{''.join(random.choices(string.ascii_lowercase, k=6))}/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         try:
             http_response = self.request_session.post(
                 f"https://www.instagram.com/api/v1/friendships/destroy/{identifier}/",
                 headers=request_headers,
-                data=body_json
+                data=body_json,
             )
             response_json = http_response.json()
 
             if "status" in response_json:
-                if response_json["status"] == "ok" and "friendship_status" in response_json:
-                    if "following" in response_json["friendship_status"] \
-                            and "outgoing_request" in response_json["friendship_status"] \
-                            and "followed_by" in response_json["friendship_status"]:
-
+                if (
+                    response_json["status"] == "ok"
+                    and "friendship_status" in response_json
+                ):
+                    if (
+                        "following" in response_json["friendship_status"]
+                        and "outgoing_request" in response_json["friendship_status"]
+                        and "followed_by" in response_json["friendship_status"]
+                    ):
                         return UnfollowedStatus(
                             unfollowed=not (
-                                    response_json["friendship_status"]["following"] or
-                                    response_json["friendship_status"]["outgoing_request"]
+                                response_json["friendship_status"]["following"]
+                                or response_json["friendship_status"][
+                                    "outgoing_request"
+                                ]
                             ),
-
-                            is_my_follower=response_json["friendship_status"]["followed_by"]
+                            is_my_follower=response_json["friendship_status"][
+                                "followed_by"
+                            ],
                         )
                 else:
-                    if response_json["status"] != "ok": raise NetworkError("Response \"Status\" not ok.")
-                    else: raise NetworkError("'friendship_status' attribute not in response json.")
+                    if response_json["status"] != "ok":
+                        raise NetworkError('Response "Status" not ok.')
+                    else:
+                        raise NetworkError(
+                            "'friendship_status' attribute not in response json."
+                        )
             else:
                 raise NetworkError("'status' attribute not in response json.")
         except JSONDecodeError:
             raise NetworkError("HTTP Response is not a valid JSON.")
 
-    def followers(self, identifier: str | int, count: int = 0) -> Generator[FollowPerson, None, None]:
+    def followers(
+        self, identifier: str | int, count: int = 0
+    ) -> Generator[FollowPerson, None, None]:
         """
         Generates a list of target's followers of specified size.
 
@@ -319,7 +375,9 @@ class WebSession:
         conversion_success, identifier = self._identifier(identifier, UID)
         if not conversion_success:
             yield None
-            raise ConversionError(f"Can't convert identifier \"{identifier}\" into 'UID'.")
+            raise ConversionError(
+                f"Can't convert identifier \"{identifier}\" into 'UID'."
+            )
 
         # Actual Request
         request_headers: dict = {
@@ -337,7 +395,7 @@ class WebSession:
             "x-ig-www-claim": self.x_ig_www_claim,
             "x-requested-with": "XMLHttpRequest",
             "Referer": f"https://www.instagram.com/{''.join(random.choices(string.ascii_lowercase, k=6))}/followers/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         current_max_id: str = ""
@@ -356,15 +414,17 @@ class WebSession:
                     count_text = count
 
                 http_response = self.request_session.get(
-                    f"https://www.instagram.com/api/v1/friendships/{identifier}/followers/?count={str(count_text)}"
+                    f"https://www.instagram.com/api/v1/friendships/{identifier}/followers/?count={count_text!s}"
                     f"{current_max_id_text}&search_surface=follow_list_page",
-                    headers=request_headers
+                    headers=request_headers,
                 )
                 response_json = http_response.json()
 
                 if "status" not in response_json or "users" not in response_json:
                     yield None
-                    raise NetworkError("HTTP response doesn't include 'status' or 'users' node.")
+                    raise NetworkError(
+                        "HTTP response doesn't include 'status' or 'users' node."
+                    )
 
                 if response_json["status"] != "ok":
                     yield None
@@ -372,10 +432,11 @@ class WebSession:
 
                 for each_item in response_json["users"]:
                     if generated_count < count or count == 0:
-
                         try:
                             yield FollowPerson(
-                                has_anonymous_profile_picture=each_item["has_anonymous_profile_picture"],
+                                has_anonymous_profile_picture=each_item[
+                                    "has_anonymous_profile_picture"
+                                ],
                                 user_id=each_item["pk"],
                                 username=each_item["username"],
                                 full_name=each_item["full_name"],
@@ -383,7 +444,9 @@ class WebSession:
                                 is_verified=each_item["is_verified"],
                                 profile_picture_url=each_item["profile_pic_url"],
                                 badges=each_item["account_badges"],
-                                third_party_downloads_enabled=each_item["third_party_downloads_enabled"]
+                                third_party_downloads_enabled=each_item[
+                                    "third_party_downloads_enabled"
+                                ],
                             )
 
                         except KeyError:
@@ -391,7 +454,9 @@ class WebSession:
 
                         generated_count += 1
 
-                if (generated_count < count or count == 0) and "next_max_id" in response_json:
+                if (
+                    generated_count < count or count == 0
+                ) and "next_max_id" in response_json:
                     current_max_id = response_json["next_max_id"]
                 else:
                     return None
@@ -399,7 +464,9 @@ class WebSession:
                 yield None
                 raise NetworkError("HTTP Response is not a valid JSON.")
 
-    def followings(self, identifier: str | int, count: int = 0) -> Generator[FollowPerson, None, None]:
+    def followings(
+        self, identifier: str | int, count: int = 0
+    ) -> Generator[FollowPerson, None, None]:
         """
         Generates a list of users which the target follows, of specified size.
         :param identifier: Target's Username or UserID
@@ -410,7 +477,9 @@ class WebSession:
         conversion_success, identifier = self._identifier(identifier, UID)
         if not conversion_success:
             yield None
-            raise ConversionError(f"Can't convert identifier \"{identifier}\" into 'UID'.")
+            raise ConversionError(
+                f"Can't convert identifier \"{identifier}\" into 'UID'."
+            )
 
         # Actual Request
         request_headers = {
@@ -428,7 +497,7 @@ class WebSession:
             "x-ig-www-claim": self.x_ig_www_claim,
             "x-requested-with": "XMLHttpRequest",
             "Referer": f"https://www.instagram.com/{''.join(random.choices(string.ascii_lowercase, k=6))}/following/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         current_max_id = ""
@@ -447,14 +516,17 @@ class WebSession:
                     count_text = count
 
                 http_response = self.request_session.get(
-                    f"https://www.instagram.com/api/v1/friendships/{identifier}/following/?count={str(count_text)}"
+                    f"https://www.instagram.com/api/v1/friendships/{identifier}/following/?count={count_text!s}"
                     f"{current_max_id_text}",
-                    headers=request_headers)
+                    headers=request_headers,
+                )
                 response_json = http_response.json()
 
                 if "status" not in response_json or "users" not in response_json:
                     yield None
-                    raise NetworkError("HTTP response doesn't include 'status' or 'users' node.")
+                    raise NetworkError(
+                        "HTTP response doesn't include 'status' or 'users' node."
+                    )
 
                 if response_json["status"] != "ok":
                     yield None
@@ -462,16 +534,17 @@ class WebSession:
 
                 for each_item in response_json["users"]:
                     if generated_count < count or count == 0:
-
                         try:
                             yield FollowPerson(
-                                has_anonymous_profile_picture=each_item["has_anonymous_profile_picture"],
+                                has_anonymous_profile_picture=each_item[
+                                    "has_anonymous_profile_picture"
+                                ],
                                 user_id=each_item["pk"],
                                 username=each_item["username"],
                                 full_name=each_item["full_name"],
                                 is_private=each_item["is_private"],
                                 is_verified=each_item["is_verified"],
-                                profile_picture_url=each_item["profile_pic_url"]
+                                profile_picture_url=each_item["profile_pic_url"],
                             )
 
                         except KeyError:
@@ -479,7 +552,9 @@ class WebSession:
 
                         generated_count += 1
 
-                if (generated_count < count or count == 0) and "next_max_id" in response_json:
+                if (
+                    generated_count < count or count == 0
+                ) and "next_max_id" in response_json:
                     current_max_id = response_json["next_max_id"]
                 else:
                     return None
@@ -491,7 +566,9 @@ class WebSession:
         identifier = str(identifier).lower().replace(" ", "")
 
         if len(identifier) <= 0:
-            raise IdentifierError("No identifier was given. Please pass either UserId or Username as an argument.")
+            raise IdentifierError(
+                "No identifier was given. Please pass either UserId or Username as an argument."
+            )
 
         # Identifier: Username or UID?
         is_username = False
@@ -526,14 +603,12 @@ class WebSession:
             raise DevelopmentError()
 
     def _set_account_privacy(self, privacy: str) -> bool:
-        is_private = (privacy == "private")
+        is_private = privacy == "private"
 
         if privacy != "private" and privacy != "public":
             raise DevelopmentError()
 
-        body_json = {
-            "is_private": is_private
-        }
+        body_json = {"is_private": is_private}
         request_headers = {
             "accept": "*/*",
             "accept-language": "en-US,en;q=0.9",
@@ -551,24 +626,21 @@ class WebSession:
             "x-instagram-ajax": "1007616494",
             "x-requested-with": "XMLHttpRequest",
             "Referer": "https://www.instagram.com/accounts/who_can_see_your_content/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         try:
             http_response = self.request_session.post(
                 "https://www.instagram.com/api/v1/web/accounts/set_private/",
                 headers=request_headers,
-                data=body_json
+                data=body_json,
             )
             response_json = http_response.json()
 
-            if "status" not in response_json:
-                return False
-
-            if response_json["status"] != "ok":
-                return False
-
-            return True
+            return (
+                isinstance(response_json, dict)
+                and response_json.get("status") == "ok"
+            )
         except JSONDecodeError:
             return False
 
@@ -691,29 +763,44 @@ class WebSession:
                 payload = http_response.json()
             except JSONDecodeError:
                 yield None
-                raise NetworkError("Timeline query did not return JSON. " + describe_response(http_response))
+                raise NetworkError(
+                    "Timeline query did not return JSON. "
+                    + describe_response(http_response)
+                )
 
-            if http_response.status_code in (401, 403, 429) or payload.get("require_login"):
+            if http_response.status_code in (401, 403, 429) or payload.get(
+                "require_login"
+            ):
                 yield None
-                raise RateLimitedError("Instagram refused the timeline query. " + describe_response(http_response))
+                raise RateLimitedError(
+                    "Instagram refused the timeline query. "
+                    + describe_response(http_response)
+                )
 
             connection = (payload.get("data") or {}).get(PROFILE_POSTS_CONNECTION)
             if not isinstance(connection, dict) or "edges" not in connection:
                 yield None
-                error_items = [e for e in payload.get("errors", []) if isinstance(e, dict)]
+                error_items = [
+                    e for e in payload.get("errors", []) if isinstance(e, dict)
+                ]
                 descriptions = "; ".join(
-                    f"{e.get('message', '')}: {e.get('description', '')}".strip(": ") for e in error_items
+                    f"{e.get('message', '')}: {e.get('description', '')}".strip(": ")
+                    for e in error_items
                 )
                 # Instagram answers a missing/renamed/deleted account with
                 # "execution error" + description "User lookup returned null".
-                if any("user lookup returned null" in str(e.get("description", "")).lower() for e in error_items):
+                if any(
+                    "user lookup returned null" in str(e.get("description", "")).lower()
+                    for e in error_items
+                ):
                     raise IdentifierError(
                         f"Instagram has no account '{username}' (deleted, renamed or blocked). "
                         f"errors: {descriptions}. " + describe_response(http_response)
                     )
                 raise NetworkError(
                     f"Timeline query returned no '{PROFILE_POSTS_CONNECTION}' (doc_id {doc_id} may be retired). "
-                    f"errors: {descriptions or 'none'}. " + describe_response(http_response)
+                    f"errors: {descriptions or 'none'}. "
+                    + describe_response(http_response)
                 )
 
             for edge in connection["edges"]:
@@ -726,7 +813,11 @@ class WebSession:
                 generated += 1
 
             page_info = connection.get("page_info") or {}
-            if (count and generated >= count) or not page_info.get("has_next_page") or not page_info.get("end_cursor"):
+            if (
+                (count and generated >= count)
+                or not page_info.get("has_next_page")
+                or not page_info.get("end_cursor")
+            ):
                 return None
             cursor = page_info["end_cursor"]
 
@@ -735,7 +826,7 @@ class WebSession:
 
         request_headers = {
             "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif"
-                      ",image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+            ",image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
             "accept-language": "en-US,en;q=0.9",
             "cache-control": "max-age=0",
             "sec-ch-prefers-color-scheme": "dark",
@@ -746,7 +837,7 @@ class WebSession:
             "sec-fetch-user": "?1",
             "upgrade-insecure-requests": "1",
             "viewport-width": "1475",
-            "referrerPolicy": "strict-origin-when-cross-origin"
+            "referrerPolicy": "strict-origin-when-cross-origin",
         }
 
         http_response = self.request_session.get(share_url, headers=request_headers)
@@ -760,23 +851,23 @@ class WebSession:
         """
 
         parsed_url = urlparse(share_url)
-        code = parsed_url.path.removeprefix('/p/').removesuffix('/')
+        code = parsed_url.path.removeprefix("/p/").removesuffix("/")
         response_text = self.get_raw_post(share_url)
         doc = PyQuery(response_text)
-        url = urlparse(doc('meta[property="al:ios:url"]').attr('content'))
-        pk = parse_qs(url.query)['id'][0]
+        url = urlparse(doc('meta[property="al:ios:url"]').attr("content"))
+        pk = parse_qs(url.query)["id"][0]
         search_post = create_search_obj(code=code, pk=pk)
         post = {}
         comments = []
         for json_script in doc('script[type="application/json"]'):
             try:
                 json_data = json.loads(json_script.text)
-            except Exception as ex:
+            except JSONDecodeError:  # noqa: S112 -- Ignore unrelated non-JSON script blocks.
                 continue
             comments.extend(search_comments(json_data))
             for p in search_post(json_data):
                 post.update(p)
-        post['comments'] = comments
+        post["comments"] = comments
         return PostDetail.from_data(post)
 
     def get_post_id(self, share_url: str) -> str:
@@ -791,12 +882,16 @@ class WebSession:
         required_text = "instagram://images?id="
 
         initial_index = response_text.find(required_text)
-        if initial_index == -1: raise APIError()
+        if initial_index == -1:
+            raise APIError()
 
-        rest_text = response_text[initial_index + len(required_text): initial_index + len(required_text) + 25]
+        rest_text = response_text[
+            initial_index + len(required_text): initial_index + len(required_text) + 25
+        ]
 
         end_index = rest_text.find('"')
-        if end_index == -1: raise APIError()
+        if end_index == -1:
+            raise APIError()
 
         return rest_text[:end_index]
 
@@ -818,22 +913,25 @@ class WebSession:
             "x-ig-www-claim": self.x_ig_www_claim,
             "x-requested-with": "XMLHttpRequest",
             "Referer": "https://www.instagram.com/accounts/edit/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         http_response = self.request_session.get(
-            f"https://www.instagram.com/api/v1/accounts/edit/web_form_data/",
-            headers=request_headers
+            "https://www.instagram.com/api/v1/accounts/edit/web_form_data/",
+            headers=request_headers,
         )
 
         try:
             response_json: dict = http_response.json()
 
-            if "status" not in response_json: raise NetworkError("Key 'status' not in response json.")
-            if response_json.get("status") != "ok": raise NetworkError("Key 'status' not 'ok' in response json.")
+            if "status" not in response_json:
+                raise NetworkError("Key 'status' not in response json.")
+            if response_json.get("status") != "ok":
+                raise NetworkError("Key 'status' not 'ok' in response json.")
 
             data: json = response_json.get("form_data", {})
-            if len(data.keys()) == 0: raise NetworkError("Form data doesn't contain any keys.")
+            if len(data.keys()) == 0:
+                raise NetworkError("Form data doesn't contain any keys.")
 
             return PrivateInfo(
                 first_name=data.get("first_name", ""),
@@ -854,7 +952,7 @@ class WebSession:
                 user_tag_review_enabled=data.get("usertag_review_enabled", False),
                 custom_gender=data.get("custom_gender", ""),
                 trusted_username=data.get("trusted_username", ""),
-                trust_days=data.get("trust_days", 0)
+                trust_days=data.get("trust_days", 0),
             )
 
         except JSONDecodeError:
@@ -883,7 +981,7 @@ class WebSession:
             "x-instagram-ajax": "1009841815",
             "x-requested-with": "XMLHttpRequest",
             "Referer": "https://www.instagram.com/accounts/edit/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         body_json = {
@@ -893,21 +991,22 @@ class WebSession:
             "external_url": private_info.external_url,
             "first_name": private_info.first_name,
             "phone_number": private_info.phone_number,
-            "username": private_info.username
+            "username": private_info.username,
         }
 
         http_response = self.request_session.post(
-            f"https://www.instagram.com/api/v1/web/accounts/edit/",
+            "https://www.instagram.com/api/v1/web/accounts/edit/",
             headers=request_headers,
-            data=body_json
+            data=body_json,
         )
 
         try:
             response_json: dict = http_response.json()
 
-            if "status" not in response_json: raise NetworkError(
-                "Key 'status' not in response json. Possibly it's a fault from your side."
-            )
+            if "status" not in response_json:
+                raise NetworkError(
+                    "Key 'status' not in response json. Possibly it's a fault from your side."
+                )
             return response_json.get("status") == "ok"
 
         except JSONDecodeError:
@@ -936,7 +1035,7 @@ class WebSession:
             "x-instagram-ajax": "1009841815",
             "x-requested-with": "XMLHttpRequest",
             "Referer": "https://www.instagram.com/accounts/edit/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         body_json = {
@@ -946,21 +1045,22 @@ class WebSession:
             "external_url": private_info.external_url,
             "first_name": display_name,
             "phone_number": private_info.phone_number,
-            "username": private_info.username
+            "username": private_info.username,
         }
 
         http_response = self.request_session.post(
-            f"https://www.instagram.com/api/v1/web/accounts/edit/",
+            "https://www.instagram.com/api/v1/web/accounts/edit/",
             headers=request_headers,
-            data=body_json
+            data=body_json,
         )
 
         try:
             response_json: dict = http_response.json()
 
-            if "status" not in response_json: raise NetworkError(
-                "Key 'status' not in response json. Possibly it's a fault from your side."
-            )
+            if "status" not in response_json:
+                raise NetworkError(
+                    "Key 'status' not in response json. Possibly it's a fault from your side."
+                )
 
             return response_json.get("status") == "ok"
 
@@ -974,13 +1074,15 @@ class WebSession:
         rupload_params = dict(kwargs)
         media_path: Path = self.media_resolver.resolve_url(media)
         mimetype, _ = mimetypes.guess_type(media_path)
+        if mimetype is None or not mimetype.startswith("image/"):
+            raise FileTypeError(f"Unsupported image type for {media!r}.")
+
         upload_id = upload_id or time_id()
         waterfall_id = str(uuid4())
         upload_name = fb_uploader(upload_id)
-        rupload_params.update(**{
-            "upload_id": upload_id,
-            "xsharing_user_ids": json.dumps([self.user_id]),
-        })
+        rupload_params.update(
+            upload_id=upload_id, xsharing_user_ids=json.dumps([self.user_id])
+        )
 
         with open(media_path, "rb") as file:
             image_data = file.read()
@@ -995,13 +1097,13 @@ class WebSession:
             "x-entity-name": upload_name,
             "x-entity-length": image_length,
             "content-type": mimetype,
-            "content-length": image_length
+            "content-length": image_length,
         }
 
         http_response = self.request_session.post(
             f"https://i.instagram.com/rupload_igphoto/{upload_name}",
             data=image_data,
-            headers=request_headers
+            headers=request_headers,
         )
 
         try:
@@ -1019,27 +1121,39 @@ class WebSession:
         except JSONDecodeError:
             raise NetworkError("Response not a valid json.")
 
-    def _upload_video(self, media: str, upload_id: str | None = None, thumbnail=0, **kwargs) -> str:
+    def _upload_video(
+        self, media: str, upload_id: str | None = None, thumbnail=0, **kwargs
+    ) -> str:
         """
         https://i.instagram.com/rupload_igvideo/
         video requires and image as thumbnail
         """
-        assert thumbnail != None
+        if thumbnail is None:
+            raise ValueError("A thumbnail is required when uploading a video.")
+
         rupload_params = dict(kwargs)
         media_path: Path = self.media_resolver.resolve_url(media)
         mimetype, _ = mimetypes.guess_type(media_path)
-        video_editor = VideoFileClip(media)
+        if mimetype is None or not mimetype.startswith("video/"):
+            raise FileTypeError(f"Unsupported video type for {media!r}.")
+
         waterfall_id = str(uuid4())
         upload_id = upload_id or time_id()
         upload_name = fb_uploader(upload_id)
 
-        rupload_params.update(**{
-            "xsharing_user_ids": json.dumps([self.user_id]),
-            "upload_id": upload_id,
-            "upload_media_duration_ms": str(int(video_editor.duration * 1000)),
-            "upload_media_width": str(video_editor.size[0]),
-            "upload_media_height": str(video_editor.size[1]),
-        })
+        with VideoFileClip(str(media_path)) as video_editor:
+            rupload_params.update(
+                xsharing_user_ids=json.dumps([self.user_id]),
+                upload_id=upload_id,
+                upload_media_duration_ms=str(int(video_editor.duration * 1000)),
+                upload_media_width=str(video_editor.size[0]),
+                upload_media_height=str(video_editor.size[1]),
+            )
+            thumbnail_frame = (
+                video_editor.get_frame(thumbnail)
+                if isinstance(thumbnail, (int, float))
+                else None
+            )
 
         request_headers__get = {
             "accept-encoding": "gzip",
@@ -1058,40 +1172,44 @@ class WebSession:
             "x-entity-length": video_length,
             "content-type": mimetype,
             "content-length": video_length,
-            **request_headers__get
+            **request_headers__get,
         }
 
         http_response = self.request_session.post(
             f"https://i.instagram.com/rupload_igvideo/{upload_name}",
             data=video_data,
-            headers=request_headers
+            headers=request_headers,
         )
         response_json: dict = http_response.json()
         if response_json.get("status", "") != "ok":
-            raise Exception()
+            raise NetworkError("Video upload failed according to the server response.")
 
-        if isinstance(thumbnail, (int, float)):
-            thumbnail_frame = video_editor.get_frame(thumbnail)
-            with tempfile.NamedTemporaryFile(suffix='.jpg') as thumbnail_file:
+        if thumbnail_frame is not None:
+            with tempfile.NamedTemporaryFile(suffix=".jpg") as thumbnail_file:
                 Image.fromarray(thumbnail_frame).save(thumbnail_file.name)
                 return self.upload_image(media=thumbnail_file.name, upload_id=upload_id)
         return self.upload_image(media=thumbnail, upload_id=upload_id)
 
     def upload_media(self, media: str, upload_id: str | None = None, **kwargs) -> str:
 
-        def unknown_type(*_, **__):
-            raise Exception(f'Unknown type {media}')
-
         mimetype, _ = mimetypes.guess_type(media)
-        type, _ = mimetype.split('/')
+        if mimetype is None:
+            raise FileTypeError(f"Could not determine the media type for {media!r}.")
+
+        media_type = mimetype.split("/", 1)[0]
         methods = {
-            'image': self._upload_image,
-            'video': self._upload_video,
+            "image": self._upload_image,
+            "video": self._upload_video,
         }
-        method = methods.get(type, unknown_type)
+        method = methods.get(media_type)
+        if method is None:
+            raise FileTypeError(f"Unsupported media type for {media!r}.")
+
         return method(media, upload_id, **kwargs)
 
-    upload_video_for_carousel = partialmethod(_upload_video, **CAROUSEL_VIDEO_RUPLOAD_PARAMS)
+    upload_video_for_carousel = partialmethod(
+        _upload_video, **CAROUSEL_VIDEO_RUPLOAD_PARAMS
+    )
     upload_video_for_reel = partialmethod(_upload_video, **REEL_RUPLOAD_PARAMS)
     upload_image = partialmethod(_upload_image, **IMAGE_RUPLOAD_PARAMS)
 
@@ -1102,7 +1220,7 @@ class WebSession:
         alt_text: str = "",
         archive_only: bool = False,
         disable_comments: bool = False,
-        like_and_view_counts_disabled: bool = False
+        like_and_view_counts_disabled: bool = False,
     ) -> PhotoUpload:
         """
         Creates a single photo post on your account.
@@ -1133,7 +1251,7 @@ class WebSession:
             "x-instagram-ajax": "1009848613",
             "x-requested-with": "XMLHttpRequest",
             "Referer": "https://www.instagram.com/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         body_json = {
@@ -1145,18 +1263,21 @@ class WebSession:
             "igtv_share_preview_to_feed": "1",
             "is_meta_only_post": "0",
             "is_unified_video": "1",
-            "like_and_view_counts_disabled": "1" if like_and_view_counts_disabled else "0",
+            "like_and_view_counts_disabled": "1"
+            if like_and_view_counts_disabled
+            else "0",
             "source_type": "library",
             "upload_id": upload_id,
-            "video_subtitles_enabled": "0"
+            "video_subtitles_enabled": "0",
         }
 
-        if alt_text != "": body_json["custom_accessibility_caption"] = alt_text
+        if alt_text != "":
+            body_json["custom_accessibility_caption"] = alt_text
 
         http_response = self.request_session.post(
             "https://www.instagram.com/api/v1/media/configure/",
             headers=request_headers,
-            data=body_json
+            data=body_json,
         )
 
         try:
@@ -1202,7 +1323,7 @@ class WebSession:
             "x-instagram-ajax": "1009848613",
             "x-requested-with": "XMLHttpRequest",
             "Referer": "https://www.instagram.com/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         body_json = {
@@ -1211,14 +1332,16 @@ class WebSession:
             "children_metadata": [{"upload_id": upload_id} for upload_id in upload_ids],
             "client_sidecar_id": time_id(),
             "disable_comments": "1" if disable_comments else "0",
-            "like_and_view_counts_disabled": "1" if like_and_view_counts_disabled else "0",
-            "source_type": "library"
+            "like_and_view_counts_disabled": "1"
+            if like_and_view_counts_disabled
+            else "0",
+            "source_type": "library",
         }
 
         http_response = self.request_session.post(
             "https://www.instagram.com/api/v1/media/configure_sidecar/",
             headers=request_headers,
-            data=json.dumps(body_json)
+            data=json.dumps(body_json),
         )
 
         try:
@@ -1237,7 +1360,7 @@ class WebSession:
         archive_only: bool = False,
         disable_comments: bool = False,
         like_and_view_counts_disabled: bool = False,
-        video_subtitles_enabled: bool = False
+        video_subtitles_enabled: bool = False,
     ) -> ReelUpload:
         """
         Uploads a reel on your account.
@@ -1269,7 +1392,7 @@ class WebSession:
             "x-instagram-ajax": "1009848613",
             "x-requested-with": "XMLHttpRequest",
             "Referer": "https://www.instagram.com/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         body_json = {
@@ -1281,18 +1404,21 @@ class WebSession:
             "igtv_share_preview_to_feed": "1",
             "is_meta_only_post": "0",
             "is_unified_video": "1",
-            "like_and_view_counts_disabled": "1" if like_and_view_counts_disabled else "0",
+            "like_and_view_counts_disabled": "1"
+            if like_and_view_counts_disabled
+            else "0",
             "source_type": "library",
             "upload_id": upload_id,
-            "video_subtitles_enabled": "1" if video_subtitles_enabled else "0"
+            "video_subtitles_enabled": "1" if video_subtitles_enabled else "0",
         }
 
-        if alt_text != "": body_json["custom_accessibility_caption"] = alt_text
+        if alt_text != "":
+            body_json["custom_accessibility_caption"] = alt_text
 
         http_response = self.request_session.post(
             "https://www.instagram.com/api/v1/media/configure_to_clips/",
             headers=request_headers,
-            data=body_json
+            data=body_json,
         )
 
         try:
@@ -1314,12 +1440,12 @@ class WebSession:
             "accept": "*/*",
             "accept-language": "en-US,en;q=0.9",
             "sec-ch-prefers-color-scheme": self.preferred_color_scheme,
-            "sec-ch-ua": "\"Not.A/Brand\";v=\"8\", \"Chromium\";v=\"114\", \"Google Chrome\";v=\"114\"",
-            "sec-ch-ua-full-version-list": "\"Not.A/Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"114.0.5735.134\", "
-                                           "\"Google Chrome\";v=\"114.0.5735.134\"",
+            "sec-ch-ua": '"Not.A/Brand";v="8", "Chromium";v="114", "Google Chrome";v="114"',
+            "sec-ch-ua-full-version-list": '"Not.A/Brand";v="8.0.0.0", "Chromium";v="114.0.5735.134", '
+            '"Google Chrome";v="114.0.5735.134"',
             "sec-ch-ua-mobile": "?0",
-            "sec-ch-ua-platform": "\"Windows\"",
-            "sec-ch-ua-platform-version": "\"15.0.0\"",
+            "sec-ch-ua-platform": '"Windows"',
+            "sec-ch-ua-platform-version": '"15.0.0"',
             "sec-fetch-dest": "empty",
             "sec-fetch-mode": "cors",
             "sec-fetch-site": "same-origin",
@@ -1329,8 +1455,8 @@ class WebSession:
             "x-ig-app-id": self.insta_app_id,
             "x-ig-www-claim": self.x_ig_www_claim,
             "x-requested-with": "XMLHttpRequest",
-            "Referer": f"https://www.instagram.com/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referer": "https://www.instagram.com/",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         body_json: json = {"comment_text": text}
@@ -1338,7 +1464,7 @@ class WebSession:
         http_response = self.request_session.post(
             f"https://www.instagram.com/api/v1/web/comments/{post_id}/add/",
             headers=request_headers,
-            data=body_json
+            data=body_json,
         )
 
         try:
@@ -1356,12 +1482,12 @@ class WebSession:
             "accept-language": "en-US,en;q=0.9",
             "content-type": "application/x-www-form-urlencoded",
             "sec-ch-prefers-color-scheme": self.preferred_color_scheme,
-            "sec-ch-ua": "\"Not.A/Brand\";v=\"8\", \"Chromium\";v=\"114\", \"Google Chrome\";v=\"114\"",
-            "sec-ch-ua-full-version-list": "\"Not.A/Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"114.0.5735.110\", "
-                                           "\"Google Chrome\";v=\"114.0.5735.110\"",
+            "sec-ch-ua": '"Not.A/Brand";v="8", "Chromium";v="114", "Google Chrome";v="114"',
+            "sec-ch-ua-full-version-list": '"Not.A/Brand";v="8.0.0.0", "Chromium";v="114.0.5735.110", '
+            '"Google Chrome";v="114.0.5735.110"',
             "sec-ch-ua-mobile": "?0",
-            "sec-ch-ua-platform": "\"Windows\"",
-            "sec-ch-ua-platform-version": "\"15.0.0\"",
+            "sec-ch-ua-platform": '"Windows"',
+            "sec-ch-ua-platform-version": '"15.0.0"',
             "sec-fetch-dest": "empty",
             "sec-fetch-mode": "cors",
             "sec-fetch-site": "same-origin",
@@ -1372,14 +1498,14 @@ class WebSession:
             "x-ig-www-claim": self.x_ig_www_claim,
             "x-instagram-ajax": "1007670408",
             "x-requested-with": "XMLHttpRequest",
-            "Referer": f"https://www.instagram.com/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referer": "https://www.instagram.com/",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         try:
             http_response = self.request_session.post(
                 f"https://www.instagram.com/api/v1/web/likes/{post_id}/{action}/",
-                headers=request_headers
+                headers=request_headers,
             )
 
             response_json = http_response.json()
@@ -1420,12 +1546,12 @@ class WebSession:
             "accept": "*/*",
             "accept-language": "en-US,en;q=0.9",
             "sec-ch-prefers-color-scheme": self.preferred_color_scheme,
-            "sec-ch-ua": "\"Not.A/Brand\";v=\"8\", \"Chromium\";v=\"114\", \"Google Chrome\";v=\"114\"",
-            "sec-ch-ua-full-version-list": "\"Not.A/Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"114.0.5735.134\", "
-                                           "\"Google Chrome\";v=\"114.0.5735.134\"",
+            "sec-ch-ua": '"Not.A/Brand";v="8", "Chromium";v="114", "Google Chrome";v="114"',
+            "sec-ch-ua-full-version-list": '"Not.A/Brand";v="8.0.0.0", "Chromium";v="114.0.5735.134", '
+            '"Google Chrome";v="114.0.5735.134"',
             "sec-ch-ua-mobile": "?0",
-            "sec-ch-ua-platform": "\"Windows\"",
-            "sec-ch-ua-platform-version": "\"15.0.0\"",
+            "sec-ch-ua-platform": '"Windows"',
+            "sec-ch-ua-platform-version": '"15.0.0"',
             "sec-fetch-dest": "empty",
             "sec-fetch-mode": "cors",
             "sec-fetch-site": "same-origin",
@@ -1435,14 +1561,14 @@ class WebSession:
             "x-ig-app-id": self.insta_app_id,
             "x-ig-www-claim": self.x_ig_www_claim,
             "x-requested-with": "XMLHttpRequest",
-            "Referer": f"https://www.instagram.com/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referer": "https://www.instagram.com/",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         try:
             http_response = self.request_session.get(
                 f"https://www.instagram.com/api/v1/media/{post_id}/likers/",
-                headers=request_headers
+                headers=request_headers,
             )
 
             response_json: dict = http_response.json()
@@ -1465,13 +1591,12 @@ class WebSession:
                     is_verified=user.get("is_verified", False),
                     profile_picture_id=user.get("profile_pic_id", ""),
                     profile_picture_url=user.get("pprofile_pic_url", ""),
-                    latest_reel_media=user.get("latest_reel_media", 0)
+                    latest_reel_media=user.get("latest_reel_media", 0),
                 )
                 likers_list.append(liker)
 
             return Likers(
-                user_count=response_json.get("user_count", 0),
-                users=likers_list
+                user_count=response_json.get("user_count", 0), users=likers_list
             )
         except JSONDecodeError:
             return None

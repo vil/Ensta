@@ -1,7 +1,8 @@
-from typing import Any, List
-from .Shared import CommentInformTreatment, SharingFrictionInfo
 from dataclasses import dataclass
+from typing import Any
+
 from .BaseResponseData import BaseResponseData
+from .Shared import CommentInformTreatment, SharingFrictionInfo
 
 
 @dataclass(frozen=True)
@@ -34,22 +35,22 @@ class PhotoUpload(BaseResponseData):
     can_see_insights_as_brand: bool
     is_organic_product_tagging_eligible: bool
     has_privately_liked: bool
-    likers: List
+    likers: list
     media_type: int
     code: str
     can_viewer_reshare: bool
     caption: dict  # @TODO caption dataclass
-    clips_tab_pinned_user_ids: List  # @TODO
+    clips_tab_pinned_user_ids: list  # @TODO
     comment_inform_treatment: CommentInformTreatment
     sharing_friction_info: SharingFrictionInfo
     accessibility_caption: str
     original_media_has_visual_reply_media: bool
     fb_user_tags: Any  # @TODO
-    invited_coauthor_producers: List  # @TODO
+    invited_coauthor_producers: list  # @TODO
     can_viewer_save: bool
     is_in_profile_grid: bool
     profile_grid_control_enabled: bool
-    featured_products: List  # @TODO
+    featured_products: list  # @TODO
     is_comments_gif_composer_enabled: bool
     highlights_info: Any  # @TODO
     product_suggestions: Any  # @TODO
@@ -72,8 +73,8 @@ class PhotoUpload(BaseResponseData):
     comment_threading_enabled: bool
     max_num_visible_preview_comments: int
     has_more_comments: bool
-    preview_comments: List  # @TODO
-    comments: List  # @TODO
+    preview_comments: list  # @TODO
+    comments: list  # @TODO
     comment_count: int
     can_view_more_preview_comments: bool
     hide_view_all_comment_entrypoint: bool

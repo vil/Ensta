@@ -1,10 +1,10 @@
 from dataclasses import dataclass
+
 from .ReturnedBioLink import ReturnedBioLink
 
 
 @dataclass
 class Profile:
-
     """
     Stores someone's profile information e.g. - Full name, Username, Biography, etc.
     """

@@ -1,5 +1,6 @@
 from ensta.structures.AddedComment import AddedComment
 from ensta.structures.AddedCommentUser import AddedCommentUser
+
 from .AddedCommentUserParser import parse_added_comment_user
 
 
@@ -26,5 +27,5 @@ def parse_added_comment(information: dict) -> AddedComment:
         user=user,
         text=comment_dict.get("text"),
         is_covered=comment_dict.get("is_covered"),
-        comment_creation_key=information.get("comment_creation_key")
+        comment_creation_key=information.get("comment_creation_key"),
     )

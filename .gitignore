@@ -1,7 +1,6 @@
 *.py[cod]
 ensta-session.*
 /sensitive
-/test*
 /build
 **.egg-info
 /ensta-sessions

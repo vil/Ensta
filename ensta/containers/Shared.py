@@ -1,6 +1,7 @@
-from typing import Any
-from .BaseResponseData import BaseResponseData
 from dataclasses import dataclass
+from typing import Any
+
+from .BaseResponseData import BaseResponseData
 
 
 @dataclass(frozen=True)

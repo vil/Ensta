@@ -1,14 +1,14 @@
+import base64
 import os
 import time
-import base64
-from requests import Session
-from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
+from requests import Session
 
 
 class PasswordEncryption:
-
     request_session: Session = None
 
     def __init__(self, request_session: Session):
@@ -29,15 +29,19 @@ class PasswordEncryption:
         tag = cipher_aes.tag
         size_buffer = len(rsa_encrypted).to_bytes(2, byteorder="little")
 
-        payload = base64.b64encode(b"".join([
-            b"\x01",
-            public_key_id.to_bytes(1, byteorder="big"),
-            iv,
-            size_buffer,
-            rsa_encrypted,
-            tag,
-            aes_encrypted
-        ]))
+        payload = base64.b64encode(
+            b"".join(
+                [
+                    b"\x01",
+                    public_key_id.to_bytes(1, byteorder="big"),
+                    iv,
+                    size_buffer,
+                    rsa_encrypted,
+                    tag,
+                    aes_encrypted,
+                ]
+            )
+        )
 
         return f"#PWD_INSTAGRAM:4:{timestamp}:{payload.decode()}"
 
@@ -45,6 +49,8 @@ class PasswordEncryption:
         response = self.request_session.get("https://i.instagram.com/api/v1/qe/sync/")
 
         public_key: str = response.headers.get("ig-set-password-encryption-pub-key")
-        public_key_id: int = int(response.headers.get("ig-set-password-encryption-key-id"))
+        public_key_id: int = int(
+            response.headers.get("ig-set-password-encryption-key-id")
+        )
 
         return public_key, public_key_id

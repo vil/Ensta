@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class StoryLink:
-
     url: str
     title: str = ""
 

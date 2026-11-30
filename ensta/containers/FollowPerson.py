@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class FollowPerson:
-
     has_anonymous_profile_picture: bool = None
     user_id: str = None
     username: str = None

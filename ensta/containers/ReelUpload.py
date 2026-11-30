@@ -1,7 +1,8 @@
-from typing import Any, List
-from .Shared import CommentInformTreatment, SharingFrictionInfo
-from .BaseResponseData import BaseResponseData
 from dataclasses import dataclass
+from typing import Any
+
+from .BaseResponseData import BaseResponseData
+from .Shared import CommentInformTreatment, SharingFrictionInfo
 
 
 @dataclass(frozen=True)
@@ -44,29 +45,29 @@ class ReelUpload(BaseResponseData):
     has_liked: bool
     has_privately_liked: bool
     like_count: int
-    facepile_top_likers: List  # @TODO
-    likers: List  # @TODO
-    top_likers: List  # @TODO
+    facepile_top_likers: list  # @TODO
+    likers: list  # @TODO
+    top_likers: list  # @TODO
     video_subtitles_enabled: bool
     media_type: int
     code: str
     can_viewer_reshare: bool
     caption: dict  # @TODO caption dataclass
-    clips_tab_pinned_user_ids: List  # @TODO
+    clips_tab_pinned_user_ids: list  # @TODO
     comment_inform_treatment: CommentInformTreatment
     sharing_friction_info: SharingFrictionInfo
     play_count: int
     media_appreciation_settings: MediaAppreciationSettings
     original_media_has_visual_reply_media: bool
     fb_user_tags: Any  # @TODO
-    invited_coauthor_producers: List  # @TODO
+    invited_coauthor_producers: list  # @TODO
     can_viewer_save: bool
     is_in_profile_grid: bool
     profile_grid_control_enabled: bool
     is_comments_gif_composer_enabled: bool
     highlights_info: Any  # @TODO
     media_cropping_info: Any  # @TODO
-    product_suggestions: List  # @TODO
+    product_suggestions: list  # @TODO
     user: Any  # @TODO
     image_versions2: Any  # @TODO
     original_width: int
@@ -77,7 +78,7 @@ class ReelUpload(BaseResponseData):
     is_paid_partnership: bool
     inventory_source: str
     music_metadata: Any
-    social_context: List
+    social_context: list
     organic_tracking_token: str
     is_third_party_downloads_eligible: bool
     ig_media_sharing_disabled: bool
@@ -90,8 +91,8 @@ class ReelUpload(BaseResponseData):
     comment_threading_enabled: bool
     max_num_visible_preview_comments: int
     has_more_comments: bool
-    preview_comments: List
-    comments: List
+    preview_comments: list
+    comments: list
     comment_count: int
     can_view_more_preview_comments: bool
     hide_view_all_comment_entrypoint: bool
@@ -103,7 +104,7 @@ class ReelUpload(BaseResponseData):
     is_dash_eligible: int
     video_dash_manifest: str
     number_of_qualities: int
-    video_versions: List  # @TODO
+    video_versions: list  # @TODO
     video_duration: float
     has_audio: bool
     clips_metadata: Any  # @TODO

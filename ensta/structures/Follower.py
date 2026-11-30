@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class Follower:
-
     """
     Stores single follower information e.g. - Full Name, Username, Profile Picture Url, etc.
     """

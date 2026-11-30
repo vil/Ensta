@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class PrivateInfo:
-
     """
     Stores your account's private information e.g. - Full Name, Email, Phone Number, etc.
     """

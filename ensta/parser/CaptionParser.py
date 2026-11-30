@@ -18,5 +18,5 @@ def parse_caption(information: dict) -> Caption:
         user_id=str(information.get("user_id")),
         text=information.get("text"),
         is_covered=information.get("is_covered"),
-        private_reply_status=information.get("private_reply_status")
+        private_reply_status=information.get("private_reply_status"),
     )

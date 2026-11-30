@@ -1,11 +1,11 @@
 from dataclasses import dataclass
+
 from .Caption import Caption
 from .ImageVersion import ImageVersion
 
 
 @dataclass
 class UploadedPhoto:
-
     """
     Stores uploaded photo's information e.g. - Media ID, Uploaded Time, Caption, etc.
     """

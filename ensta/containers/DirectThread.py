@@ -1,10 +1,10 @@
 from dataclasses import dataclass
+
 from .DirectThreadInviter import DirectThreadInviter
 
 
 @dataclass(frozen=False)
 class DirectThread:
-
     raw: dict = None
     thread_title: str = None
     inviter: DirectThreadInviter = None

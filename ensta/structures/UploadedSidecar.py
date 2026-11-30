@@ -1,12 +1,12 @@
 from dataclasses import dataclass
+
 from .Caption import Caption
-from .ImageVersion import ImageVersion
 from .CarouselMedia import CarouselMedia
+from .ImageVersion import ImageVersion
 
 
 @dataclass
 class UploadedSidecar:
-
     """
     Stores uploaded sidecar's information e.g. - Sidecar ID, Media ID, Uploaded Time, Caption, etc.
     """

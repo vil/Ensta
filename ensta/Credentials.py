@@ -1,13 +1,15 @@
 import json
 from json import JSONDecodeError
-from requests import Session, Response
 from uuid import uuid4
-from .PasswordEncryption import PasswordEncryption
-from .lib.Exceptions import AuthenticationError
-from requests.models import CaseInsensitiveDict
-from .SessionManager import SessionManager
-import pyotp
+
 import ntplib
+import pyotp
+from requests import Response, Session
+from requests.models import CaseInsensitiveDict
+
+from .lib.Exceptions import AuthenticationError
+from .PasswordEncryption import PasswordEncryption
+from .SessionManager import SessionManager
 
 
 class Credentials:
@@ -41,7 +43,7 @@ class Credentials:
         save_folder: str,
         totp_token: str,
         session_data: str,
-        logging: bool = False
+        logging: bool = False,
     ) -> None:
 
         self.session = session
@@ -49,29 +51,42 @@ class Credentials:
         self.totp_token = totp_token
 
         # Existing Stored Credentials?
-        if session_data is not None: stored_dict: dict = json.loads(session_data)
-        else: stored_dict: dict = SessionManager.load_from_file(identifier, password, save_folder)
+        if session_data is not None:
+            stored_dict: dict = json.loads(session_data)
+        else:
+            stored_dict: dict = SessionManager.load_from_file(
+                identifier, password, save_folder
+            )
 
         stored_dict_valid: bool = True
 
         # Validate StoredDict
-        for key in ("bearer", "user_id", "username", "phone_id", "identifier", "device_id"):
-            if key not in stored_dict.keys(): stored_dict_valid: bool = False
+        for key in (
+            "bearer",
+            "user_id",
+            "username",
+            "phone_id",
+            "identifier",
+            "device_id",
+        ):
+            if key not in stored_dict:
+                stored_dict_valid: bool = False
 
         # Load From StoredDict
         if stored_dict_valid and stored_dict.get("identifier") == identifier:
-            if logging: print("Loading from stored file...")
+            if logging:
+                print("Loading from stored file...")
             self.bearer = stored_dict.get("bearer")
             self.user_id = stored_dict.get("user_id")
-            self.username= stored_dict.get("username")
+            self.username = stored_dict.get("username")
             self.phone_id = stored_dict.get("phone_id")
             self.stored_identifier = stored_dict.get("identifier")
 
         # Create New Session
         else:
-            if logging: print("Creating new session...")
+            if logging:
+                print("Creating new session...")
             self.login(identifier, password, save_folder)
-
 
     def login(self, identifier: str, password: str, save_folder: str) -> None:
         """
@@ -95,7 +110,7 @@ class Credentials:
             },
             data={
                 "jazoest": "22506",
-                "country_codes": "[{\"country_code\":\"1\",\"source\":[\"default\"]}]",
+                "country_codes": '[{"country_code":"1","source":["default"]}]',
                 "phone_id": phone_id,
                 "enc_password": encrypted_password,
                 "username": identifier,
@@ -103,8 +118,8 @@ class Credentials:
                 "guid": guid,
                 "device_id": self.device_id,
                 "google_tokens": "[]",
-                "login_attempt_count": "0"
-            }
+                "login_attempt_count": "0",
+            },
         )
 
         try:
@@ -116,7 +131,6 @@ class Credentials:
 
             # Request Failed
             if response_dict.get("status", "fail") != "ok":
-
                 # Other Than 2FA?
                 if response_dict.get("error_type", "") != "two_factor_required":
                     raise AuthenticationError(
@@ -128,14 +142,17 @@ class Credentials:
                 user_info, response_headers = self.handle_2fa(
                     information=response_dict.get("two_factor_info", {}),
                     phone_id=phone_id,
-                    guid=guid
+                    guid=guid,
                 )
 
             # Request Succeeded: Collect Data
-            if user_info is None: user_info: dict = response_dict.get("logged_in_user", dict())
+            if user_info is None:
+                user_info: dict = response_dict.get("logged_in_user", {})
 
-            if response_headers is None: self.bearer: str = response.headers.get("ig-set-authorization")
-            else: self.bearer: str = response_headers.get("ig-set-authorization")
+            if response_headers is None:
+                self.bearer: str = response.headers.get("ig-set-authorization")
+            else:
+                self.bearer: str = response_headers.get("ig-set-authorization")
 
             self.user_id: str = str(user_info.get("pk"))
             self.phone_id = phone_id
@@ -149,7 +166,7 @@ class Credentials:
                     identifier=identifier,
                     password=password,
                     phone_id=phone_id,
-                    instance=self
+                    instance=self,
                 )
 
         # Response Body Not A Valid JSON
@@ -160,40 +177,35 @@ class Credentials:
             )
 
     def handle_2fa(
-        self,
-        information: dict,
-        phone_id: str,
-        guid: str
+        self, information: dict, phone_id: str, guid: str
     ) -> tuple[dict, CaseInsensitiveDict[str]]:
 
         # Only TOTP Supported: No SMS, No WhatsApp
         if information.get("totp_two_factor_on", False) is False:
-            raise AuthenticationError(
-                "Only TOTP-based 2FA is supported till now."
-            )
+            raise AuthenticationError("Only TOTP-based 2FA is supported till now.")
 
         # TODO: Remove when implemented
         raise NotImplementedError("TOTP 2FA not implemented yet!")
 
         # TOTP Token Supplied? Take Input | Use That
-        if self.totp_token is None: code: str = input("Enter TOTP Code: ")
-        else: code: str = self.new_totp_code(self.totp_token)
+        if self.totp_token is None:
+            code: str = input("Enter TOTP Code: ")
+        else:
+            code: str = self.new_totp_code(self.totp_token)
 
         while True:
             user_info, response_headers = self.bypass_totp(
                 code=code,
                 two_factor_identifier=information.get("two_factor_identifier"),
                 phone_id=phone_id,
-                guid=guid
+                guid=guid,
             )
 
-            if user_info is not None and response_headers is not None: break
+            if user_info is not None and response_headers is not None:
+                break
 
             if self.totp_token is None:
-                code: str = input(
-                    "Unable to verify code.\n\n"
-                    "Enter TOTP Code: "
-                )
+                code: str = input("Unable to verify code.\n\nEnter TOTP Code: ")
 
             else:
                 raise AuthenticationError(
@@ -211,23 +223,26 @@ class Credentials:
         :return: Generated Code
         """
 
-        current_time: int = int(ntplib.NTPClient().request("time.google.com", version=3).tx_time)
-
-        return str(
-            pyotp.TOTP(token).at(current_time)
+        current_time: int = int(
+            ntplib.NTPClient().request("time.google.com", version=3).tx_time
         )
 
-    def bypass_totp(self, code: str, two_factor_identifier: str, phone_id: str, guid: str) -> tuple[dict, CaseInsensitiveDict[str]]:
+        return str(pyotp.TOTP(token).at(current_time))
+
+    def bypass_totp(
+        self, code: str, two_factor_identifier: str, phone_id: str, guid: str
+    ) -> tuple[dict, CaseInsensitiveDict[str]]:
 
         response: Response = self.session.post(
             url="https://i.instagram.com/api/v1/accounts/two_factor_login/",
             headers={
                 "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
                 "accept-encoding": "gzip",
-                "connection": "Keep-Alive"
+                "connection": "Keep-Alive",
             },
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
+                "signed_body": "SIGNATURE."
+                + json.dumps(
                     {
                         "verification_code": code,
                         "phone_id": phone_id,
@@ -236,10 +251,10 @@ class Credentials:
                         "guid": guid,
                         "device_id": self.device_id,
                         "waterfall_id": str(uuid4()),
-                        "verification_method": "3"  # '3' For TOTP-Based 2FA
+                        "verification_method": "3",  # '3' For TOTP-Based 2FA
                     }
                 )
-            }
+            },
         )
 
         # TODO
@@ -248,4 +263,4 @@ class Credentials:
         Error: CSRF Token missing or incorrect.
         """
 
-        raise Exception(response.json())
+        raise NotImplementedError(response.json())

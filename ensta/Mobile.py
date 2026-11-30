@@ -1,30 +1,40 @@
-from requests import Session, Response
-from .Credentials import Credentials
-from .lib.Exceptions import AuthenticationError, FileTypeError, NetworkError
-from uuid import uuid4
-from json import JSONDecodeError
-import time
-from pathlib import Path
-import string
 import datetime
 import json
-from .parser.ProfileParser import parse_profile
+import string
+import time
+from json import JSONDecodeError
+from pathlib import Path
+from uuid import uuid4
+
+from requests import Response, Session
+
+from ensta.Utils import fb_uploader, time_id
+
+from .Credentials import Credentials
+from .Direct import Direct
+from .lib.Exceptions import AuthenticationError, FileTypeError, NetworkError
+from .parser.AddedCommentParser import parse_added_comment
 from .parser.FollowersParser import parse_followers
 from .parser.FollowingsParser import parse_followings
-from .parser.AddedCommentParser import parse_added_comment
+from .parser.PrivateInfoParser import parse_private_info
+from .parser.ProfileParser import parse_profile
 from .parser.UploadedPhotoParser import parse_uploaded_photo
 from .parser.UploadedSidecarParser import parse_uploaded_sidecar
-from .parser.PrivateInfoParser import parse_private_info
 from .structures import (
-    Profile, StoryLink, Followers, Followings, AddedComment, UploadedPhoto, SidecarChild, UploadedSidecar,
-    BioLink, PrivateInfo
+    AddedComment,
+    BioLink,
+    Followers,
+    Followings,
+    PrivateInfo,
+    Profile,
+    SidecarChild,
+    StoryLink,
+    UploadedPhoto,
+    UploadedSidecar,
 )
-from .Direct import Direct
-from ensta.Utils import time_id, fb_uploader
 
 
 class Mobile:
-
     session: Session
     credentials: Credentials
 
@@ -39,19 +49,21 @@ class Mobile:
 
     authorization_url: str = "https://i.instagram.com/api/v1/wwwgraphql/ig/query/"
 
-    user_agent: str = "Instagram 317.0.0.24.109 Android (31/12; 640dpi; 1440x3056; " \
-                      "OnePlus; GM1911; OnePlus7Pro; qcom; en_US; 562739837)"
+    user_agent: str = (
+        "Instagram 317.0.0.24.109 Android (31/12; 640dpi; 1440x3056; "
+        "OnePlus; GM1911; OnePlus7Pro; qcom; en_US; 562739837)"
+    )
 
     def __init__(
         self,
-        identifier: str = None,
-        password: str = None,
-        proxy: dict[str, str] = None,
+        identifier: str | None = None,
+        password: str | None = None,
+        proxy: dict[str, str] | None = None,
         save_folder: str = "ensta-sessions",
         skip_auth_check: bool = False,
         logging: bool = False,
-        totp_token: str = None,
-        session_data: str = None
+        totp_token: str | None = None,
+        session_data: str | None = None,
     ) -> None:
         """
         This classes uses Instagram's Mobile API. Authentication is required using username and password.
@@ -67,7 +79,8 @@ class Mobile:
 
         self.session = Session()
 
-        if proxy: self.session.proxies.update(proxy)
+        if proxy:
+            self.session.proxies.update(proxy)
 
         self.refresh_credentials(
             cycle=1,
@@ -77,7 +90,7 @@ class Mobile:
             logging=logging,
             totp_token=totp_token,
             session_data=session_data,
-            skip_auth_check=skip_auth_check
+            skip_auth_check=skip_auth_check,
         )
 
     def refresh_credentials(
@@ -89,12 +102,13 @@ class Mobile:
         logging: bool,
         totp_token: str,
         session_data: str,
-        skip_auth_check: bool
+        skip_auth_check: bool,
     ) -> None:
 
-        if logging: print(f"Login Attempt: {cycle} (Max: {self.credentials_refresh_max_cycle})")
+        if logging:
+            print(f"Login Attempt: {cycle} (Max: {self.credentials_refresh_max_cycle})")
 
-        if cycle >= self.credentials_refresh_max_cycle:
+        if cycle > self.credentials_refresh_max_cycle:
             raise AuthenticationError(
                 "Reached max number of login attempts while authorizing credentials. "
                 "Make sure your network is stable. If required, use reputed proxies."
@@ -108,7 +122,7 @@ class Mobile:
             save_folder=save_folder,
             totp_token=totp_token,
             session_data=session_data,
-            logging=logging
+            logging=logging,
         )
 
         self.bearer = self.credentials.bearer
@@ -118,33 +132,34 @@ class Mobile:
         self.identifier = self.credentials.stored_identifier
         self.device_id = self.credentials.device_id
 
-        self.session.headers.update({
-            "authorization": self.credentials.bearer,
-            "host": "i.instagram.com",
-            "ig-intended-user-id": self.user_id,
-            "ig-u-ds-user-id": self.user_id,
-            "user-agent": self.user_agent,
-            "x-ig-device-id": self.phone_id,
-            "x-ig-device-locale": "en_US",
-            "x-ig-family-device-id": self.phone_id,
-            "x-fb-connection-type": "WIFI",
-            "x-fb-http-engine": "Tigon-TCP-Fallback",
-            "x-ig-android-id": self.device_id,
-        })
+        self.session.headers.update(
+            {
+                "authorization": self.credentials.bearer,
+                "host": "i.instagram.com",
+                "ig-intended-user-id": self.user_id,
+                "ig-u-ds-user-id": self.user_id,
+                "user-agent": self.user_agent,
+                "x-ig-device-id": self.phone_id,
+                "x-ig-device-locale": "en_US",
+                "x-ig-family-device-id": self.phone_id,
+                "x-fb-connection-type": "WIFI",
+                "x-fb-http-engine": "Tigon-TCP-Fallback",
+                "x-ig-android-id": self.device_id,
+            }
+        )
 
         # Authorization: Is the current session even valid?
-        if not skip_auth_check:
-            if not self.authorize():
-                self.refresh_credentials(
-                    cycle=cycle + 1,
-                    identifier=identifier,
-                    password=password,
-                    save_folder=save_folder,
-                    logging=logging,
-                    totp_token=totp_token,
-                    session_data=session_data,
-                    skip_auth_check=skip_auth_check
-                )
+        if not skip_auth_check and not self.authorize():
+            self.refresh_credentials(
+                cycle=cycle + 1,
+                identifier=identifier,
+                password=password,
+                save_folder=save_folder,
+                logging=logging,
+                totp_token=totp_token,
+                session_data=session_data,
+                skip_auth_check=skip_auth_check,
+            )
 
     def authorize(self) -> bool:
         return self.session.post(self.authorization_url).status_code == 400
@@ -160,19 +175,19 @@ class Mobile:
         media_path: Path = Path(media_path)
 
         if media_path.suffix not in (".jpg", ".jpeg"):
-            raise FileTypeError(
-                "Only jpg and jpeg image types are allowed to upload."
-            )
+            raise FileTypeError("Only jpg and jpeg image types are allowed to upload.")
 
         upload_id = arg_upload_id if arg_upload_id is not None else time_id()
         upload_name = fb_uploader(upload_id)
 
         rupload_params = {
-            "retry_context": "{\"num_step_auto_retry\": 0, \"num_reupload\": 0, \"num_step_manual_retry\": 0}",
+            "retry_context": '{"num_step_auto_retry": 0, "num_reupload": 0, "num_step_manual_retry": 0}',
             "media_type": "1",
             "xsharing_user_ids": "[]",
             "upload_id": upload_id,
-            "image_compression": json.dumps({"lib_name": "moz", "lib_version": "3.1.m", "quality": 80})
+            "image_compression": json.dumps(
+                {"lib_name": "moz", "lib_version": "3.1.m", "quality": 80}
+            ),
         }
 
         with open(media_path, "rb") as file:
@@ -188,19 +203,20 @@ class Mobile:
             "x-entity-name": upload_name,
             "x-entity-length": photo_length,
             "content-type": "application/octet-stream",
-            "content-length": photo_length
+            "content-length": photo_length,
         }
 
         http_response = self.session.post(
             url=f"https://i.instagram.com/rupload_igphoto/{upload_name}",
             data=photo_data,
-            headers=request_headers
+            headers=request_headers,
         )
 
         try:
             response_dict: dict = http_response.json()
 
-            if response_dict.get("status", "") != "ok": raise NetworkError("Response json key 'status' not ok.")
+            if response_dict.get("status", "") != "ok":
+                raise NetworkError("Response json key 'status' not ok.")
             if response_dict.get("upload_id") is None:
                 raise NetworkError(
                     "Key 'upload_id' in response json doesn't exist. Make sure there's "
@@ -209,7 +225,8 @@ class Mobile:
 
             return str(response_dict.get("upload_id"))
 
-        except JSONDecodeError: raise NetworkError("Response not a valid json.")
+        except JSONDecodeError:
+            raise NetworkError("Response not a valid json.")
 
     def change_profile_picture(self, image_path: str) -> bool:
         """
@@ -230,7 +247,7 @@ class Mobile:
             "x-bloks-is-layout-rtl": "false",
             "x-bloks-is-prism-enabled": "false",
             "x-bloks-version-id": "979a6b0480455edae83004a50ceae0a15cbe5e943d3786ec785eb85b693c5300",
-            "x-ig-app-id": "567067343352427"
+            "x-ig-app-id": "567067343352427",
         }
 
         try:
@@ -240,14 +257,15 @@ class Mobile:
                     "_uuid": str(uuid4()),
                     "use_fbuploader": False,
                     "remove_birthday_selfie": False,
-                    "upload_id": upload_id
+                    "upload_id": upload_id,
                 },
-                headers=headers
+                headers=headers,
             )
 
             return response.json().get("status", "") == "ok"
 
-        except JSONDecodeError: return False
+        except JSONDecodeError:
+            return False
 
     def profile(self, identifier: str) -> Profile:
         """
@@ -258,26 +276,28 @@ class Mobile:
 
         response: Response = self.session.post(
             url=f"https://i.instagram.com/api/v1/users/{identifier}/"
-                f"{'username' if self.is_username(identifier) else ''}info_stream/",
+            f"{'username' if self.is_username(identifier) else ''}info_stream/",
             headers={
                 "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
                 "accept-encoding": "gzip",
                 "accept-language": "en-US",
-                "connection": "Keep-Alive"
+                "connection": "Keep-Alive",
             },
             data={
                 "is_prefetch": False,
                 "entry_point": "profile",
                 "from_module": "search_typeahead",
-                "_uuid": str(uuid4())
-            }
+                "_uuid": str(uuid4()),
+            },
         )
 
         try:
             # Response actually returns two JSON Objects with profile information,
             # but we'll only use the 1st one for now.
 
-            information: dict = tuple(json.loads(data) for data in response.text.strip().split("\n"))[0]
+            information: dict = next(
+                json.loads(data) for data in response.text.strip().split("\n")
+            )
 
             if information.get("status", "") != "ok":
                 raise NetworkError(
@@ -311,10 +331,7 @@ class Mobile:
         :return: Direct() class with all the supported methods
         """
 
-        return Direct(
-            session=self.session,
-            device_id=self.device_id
-        )
+        return Direct(session=self.session, device_id=self.device_id)
 
     def follow(self, identifier: str) -> bool:
         """
@@ -327,18 +344,20 @@ class Mobile:
 
         response: Response = self.session.post(
             url=f"https://i.instagram.com/api/v1/friendships/create/{user_id}/",
-            data="SIGNATURE." + json.dumps(
+            data="SIGNATURE."
+            + json.dumps(
                 {
                     "user_id": user_id,
                     "radio_type": "wifi-none",
                     "device_id": self.device_id,
                     "_uuid": str(uuid4()),
-                    "container_module": "profile"
+                    "container_module": "profile",
                 }
-            )
+            ),
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -357,18 +376,20 @@ class Mobile:
 
         response: Response = self.session.post(
             url=f"https://i.instagram.com/api/v1/friendships/destroy/{user_id}/",
-            data="SIGNATURE." + json.dumps(
+            data="SIGNATURE."
+            + json.dumps(
                 {
                     "user_id": user_id,
                     "radio_type": "wifi-none",
                     "device_id": self.device_id,
                     "_uuid": str(uuid4()),
-                    "container_module": "profile"
+                    "container_module": "profile",
                 }
-            )
+            ),
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -387,19 +408,21 @@ class Mobile:
 
         response: Response = self.session.post(
             url=f"https://i.instagram.com/api/v1/friendships/block/{user_id}/",
-            data="SIGNATURE." + json.dumps(
+            data="SIGNATURE."
+            + json.dumps(
                 {
                     "surface": "profile",
                     "is_auto_block_enabled": True,
                     "user_id": user_id,
                     "_uid": self.user_id,
                     "_uuid": str(uuid4()),
-                    "container_module": "profile"
+                    "container_module": "profile",
                 }
-            )
+            ),
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -418,17 +441,19 @@ class Mobile:
 
         response: Response = self.session.post(
             url=f"https://i.instagram.com/api/v1/friendships/unblock/{user_id}/",
-            data="SIGNATURE." + json.dumps(
+            data="SIGNATURE."
+            + json.dumps(
                 {
                     "user_id": user_id,
                     "_uid": self.user_id,
                     "_uuid": str(uuid4()),
-                    "container_module": "search_typeahead"
+                    "container_module": "search_typeahead",
                 }
-            )
+            ),
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -437,10 +462,10 @@ class Mobile:
             )
 
     def upload_story(
-            self,
-            upload_id: str,
-            resolution: tuple[int, int] = (1080, 1920),
-            entities: list[StoryLink] = None
+        self,
+        upload_id: str,
+        resolution: tuple[int, int] = (1080, 1920),
+        entities: list[StoryLink] | None = None,
     ) -> bool:
         """
         Uploads media to story
@@ -450,10 +475,10 @@ class Mobile:
         :return: Boolean (Uploaded or not)
         """
 
-        date = datetime.datetime.now()
+        date = datetime.datetime.now().astimezone()
 
         data: dict = {
-            "supported_capabilities_new": "[{\"name\":\"SUPPORTED_SDK_VERSIONS\",\"value\":\"131.0,132.0,133.0,134.0,135.0,136.0,137.0,138.0,139.0,140.0,141.0,142.0,143.0,144.0,145.0,146.0,147.0,148.0,149.0,150.0,151.0,152.0,153.0,154.0,155.0,156.0,157.0,158.0,159.0\"},{\"name\":\"FACE_TRACKER_VERSION\",\"value\":\"14\"},{\"name\":\"COMPRESSION\",\"value\":\"ETC2_COMPRESSION\"},{\"name\":\"gyroscope\",\"value\":\"gyroscope_enabled\"}]",
+            "supported_capabilities_new": '[{"name":"SUPPORTED_SDK_VERSIONS","value":"131.0,132.0,133.0,134.0,135.0,136.0,137.0,138.0,139.0,140.0,141.0,142.0,143.0,144.0,145.0,146.0,147.0,148.0,149.0,150.0,151.0,152.0,153.0,154.0,155.0,156.0,157.0,158.0,159.0"},{"name":"FACE_TRACKER_VERSION","value":"14"},{"name":"COMPRESSION","value":"ETC2_COMPRESSION"},{"name":"gyroscope","value":"gyroscope_enabled"}]',
             "has_original_sound": "1",
             "camera_entry_point": "12",
             "original_media_type": "1",
@@ -461,7 +486,7 @@ class Mobile:
             "date_time_digitalized": f"{date.year}:{date.month:02}:{date.day:02} {date.hour:02}:{date.minute:02}:{date.second:02}",
             "camera_model": "sdk_gphone64_x86_64",
             "scene_capture_type": "",
-            "timezone_offset": (datetime.datetime.fromtimestamp(date.timestamp() * 1e-3) - datetime.datetime.utcfromtimestamp(date.timestamp() * 1e-3)).seconds,
+            "timezone_offset": int(date.utcoffset().total_seconds()),
             "client_shared_at": int(date.timestamp()),
             "story_sticker_ids": "link_sticker_default",
             "configure_mode": "1",
@@ -478,33 +503,26 @@ class Mobile:
             "upload_id": upload_id,
             "client_timestamp": int(date.timestamp()),
             "private_mention_sharing_enabled": "1",
-            "media_transformation_info": f"{{\"width\":\"{resolution[0]}\",\"height\":\"{resolution[1]}\",\"x_transform\":\"0\",\"y_transform\":\"0\",\"zoom\":\"1.0\",\"rotation\":\"0.0\",\"background_coverage\":\"0.0\"}}",
+            "media_transformation_info": f'{{"width":"{resolution[0]}","height":"{resolution[1]}","x_transform":"0","y_transform":"0","zoom":"1.0","rotation":"0.0","background_coverage":"0.0"}}',
             "camera_make": "Google",
             "device": {
                 "manufacturer": "Google",
                 "model": "sdk_gphone64_x86_64",
                 "android_version": 31,
-                "android_release": "12"
+                "android_release": "12",
             },
             "edits": {
                 "filter_type": 0,
                 "filter_strength": 1.0,
-                "crop_original_size": [
-                    float(resolution[0]),
-                    float(resolution[1])
-                ]
+                "crop_original_size": [float(resolution[0]), float(resolution[1])],
             },
-            "extra": {
-                "source_width": resolution[0],
-                "source_height": resolution[1]
-            }
+            "extra": {"source_width": resolution[0], "source_height": resolution[1]},
         }
 
         tap_models: list[dict] = []
 
         if entities is not None:
             for entity in entities:
-
                 # A Story Link?
                 if isinstance(entity, StoryLink):
                     tap_models.append(
@@ -517,7 +535,9 @@ class Mobile:
                             "rotation": entity.rotation,
                             "type": entity.type,
                             "link_type": entity.link_type,
-                            "custom_cta": entity.title if entity.title != "" else entity.url,
+                            "custom_cta": entity.title
+                            if entity.title != ""
+                            else entity.url,
                             "url": entity.url,
                             "is_sticker": entity.is_sticker,
                             "tap_state": entity.tap_state,
@@ -525,14 +545,16 @@ class Mobile:
                         }
                     )
 
-        if len(tap_models) > 0: data["tap_models"] = tap_models
+        if len(tap_models) > 0:
+            data["tap_models"] = tap_models
 
         response: Response = self.session.post(
             url="https://i.instagram.com/api/v1/media/configure_to_story/",
-            data={"signed_body": "SIGNATURE." + json.dumps(data)}
+            data={"signed_body": "SIGNATURE." + json.dumps(data)},
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -548,20 +570,22 @@ class Mobile:
         """
 
         response: Response = self.session.post(
-            url=f"https://i.instagram.com/api/v1/accounts/set_biography/",
+            url="https://i.instagram.com/api/v1/accounts/set_biography/",
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
+                "signed_body": "SIGNATURE."
+                + json.dumps(
                     {
                         "_uid": self.user_id,
                         "device_id": self.device_id,
                         "_uuid": str(uuid4()),
-                        "raw_text": text
+                        "raw_text": text,
                     }
                 )
-            }
+            },
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -577,18 +601,15 @@ class Mobile:
         """
 
         response: Response = self.session.post(
-            url=f"https://i.instagram.com/api/v1/accounts/set_public/",
+            url="https://i.instagram.com/api/v1/accounts/set_public/",
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
-                    {
-                        "_uid": self.user_id,
-                        "_uuid": str(uuid4())
-                    }
-                )
-            }
+                "signed_body": "SIGNATURE."
+                + json.dumps({"_uid": self.user_id, "_uuid": str(uuid4())})
+            },
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -604,18 +625,15 @@ class Mobile:
         """
 
         response: Response = self.session.post(
-            url=f"https://i.instagram.com/api/v1/accounts/set_private/",
+            url="https://i.instagram.com/api/v1/accounts/set_private/",
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
-                    {
-                        "_uid": self.user_id,
-                        "_uuid": str(uuid4())
-                    }
-                )
-            }
+                "signed_body": "SIGNATURE."
+                + json.dumps({"_uid": self.user_id, "_uuid": str(uuid4())})
+            },
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -652,7 +670,8 @@ class Mobile:
         response: Response = self.session.post(
             url=f"https://i.instagram.com/api/v1/media/{media_id}/like/",
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
+                "signed_body": "SIGNATURE."
+                + json.dumps(
                     {
                         "_uid": self.user_id,
                         "_uuid": str(uuid4()),
@@ -666,14 +685,15 @@ class Mobile:
                         "normalized_position_y": "0.6305241",
                         "is_carousel_bumped_post": "false",
                         "container_module": "feed_contextual_profile",
-                        "feed_position": "0"
+                        "feed_position": "0",
                     }
                 ),
-                "d": "1"
-            }
+                "d": "1",
+            },
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -691,7 +711,8 @@ class Mobile:
         response: Response = self.session.post(
             url=f"https://i.instagram.com/api/v1/media/{media_id}/unlike/",
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
+                "signed_body": "SIGNATURE."
+                + json.dumps(
                     {
                         "_uid": self.user_id,
                         "_uuid": str(uuid4()),
@@ -702,14 +723,15 @@ class Mobile:
                         "radio_type": "wifi-none",
                         "is_carousel_bumped_post": "false",
                         "container_module": "feed_contextual_profile",
-                        "feed_position": "0"
+                        "feed_position": "0",
                     }
                 ),
-                "d": "0"
-            }
+                "d": "0",
+            },
         )
 
-        try: return response.json().get("status", "") == "ok"
+        try:
+            return response.json().get("status", "") == "ok"
 
         except JSONDecodeError:
             raise NetworkError(
@@ -717,7 +739,9 @@ class Mobile:
                 "to a different network, or use reputed proxies."
             )
 
-    def followers(self, identifier: str, next_cursor: str | int | None = None) -> Followers:
+    def followers(
+        self, identifier: str, next_cursor: str | int | None = None
+    ) -> Followers:
         """
         Get followers list of an account
         :param: identifier: Username or UserID (UserID Recommended)
@@ -737,8 +761,7 @@ class Mobile:
 
             if response_dict.get("status", "") != "ok":
                 raise NetworkError(
-                    "Response status was not ok.\n"
-                    f"Response Dict: {response_dict}"
+                    f"Response status was not ok.\nResponse Dict: {response_dict}"
                 )
 
             return parse_followers(response_dict)
@@ -751,7 +774,9 @@ class Mobile:
                 "to a different network, or use reputed proxies."
             )
 
-    def followings(self, identifier: str, next_cursor: str | int | None = None) -> Followings:
+    def followings(
+        self, identifier: str, next_cursor: str | int | None = None
+    ) -> Followings:
         """
         Get followings list of an account
         :param: identifier: Username or UserID (UserID Recommended)
@@ -764,7 +789,7 @@ class Mobile:
 
         response: Response = self.session.get(
             url=f"https://i.instagram.com/api/v1/friendships/{user_id}/following/?enable_groups=true"
-                f"&includes_hashtags=true{max_id_line}"
+            f"&includes_hashtags=true{max_id_line}"
         )
 
         try:
@@ -772,8 +797,7 @@ class Mobile:
 
             if response_dict.get("status", "") != "ok":
                 raise NetworkError(
-                    "Response status was not ok.\n"
-                    f"Response Dict: {response_dict}"
+                    f"Response status was not ok.\nResponse Dict: {response_dict}"
                 )
 
             return parse_followings(response_dict)
@@ -797,14 +821,11 @@ class Mobile:
         response: Response = self.session.post(
             url=f"https://i.instagram.com/api/v1/media/{media_id}/comment/",
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
-                    {
-                        "_uid": self.user_id,
-                        "_uuid": str(uuid4()),
-                        "comment_text": text
-                    }
+                "signed_body": "SIGNATURE."
+                + json.dumps(
+                    {"_uid": self.user_id, "_uuid": str(uuid4()), "comment_text": text}
                 )
-            }
+            },
         )
 
         try:
@@ -812,8 +833,7 @@ class Mobile:
 
             if response_dict.get("status", "") != "ok":
                 raise NetworkError(
-                    "Couldn't add comment.\n"
-                    f"Response JSON: {response_dict}"
+                    f"Couldn't add comment.\nResponse JSON: {response_dict}"
                 )
 
             return parse_added_comment(response_dict)
@@ -825,7 +845,13 @@ class Mobile:
                 "to a different network, or use reputed proxies."
             )
 
-    def upload_photo(self, upload_id: str, caption: str = "", alt_text: str = "", location_id: str = "") -> UploadedPhoto:
+    def upload_photo(
+        self,
+        upload_id: str,
+        caption: str = "",
+        alt_text: str = "",
+        location_id: str = "",
+    ) -> UploadedPhoto:
         """
         Uploads a single photo post.
         :param upload_id: Returned by get_upload_id(image_path)
@@ -842,33 +868,33 @@ class Mobile:
             "custom_accessibility_caption": alt_text,
             "source_type": "4",
             "caption": caption,
-            "upload_id": upload_id
+            "upload_id": upload_id,
         }
 
         # Add Location ID
-        if location_id != "": body["location"] = f"{{\"facebook_places_id\":\"{location_id}\"}}"
+        if location_id != "":
+            body["location"] = f'{{"facebook_places_id":"{location_id}"}}'
 
         # Hit Endpoint
         response: Response = self.session.post(
-            url=f"https://i.instagram.com/api/v1/media/configure/",
-            data={
-                "signed_body": "SIGNATURE." + json.dumps(body)
-            }
+            url="https://i.instagram.com/api/v1/media/configure/",
+            data={"signed_body": "SIGNATURE." + json.dumps(body)},
         )
 
         try:
             response_dict: dict = response.json()
 
             if response_dict.get("status", "") != "ok":
-
-                if f"NodeInvalidTypeException: Node backed by fbid {location_id}" in response_dict.get("message", ""):
+                if (
+                    f"NodeInvalidTypeException: Node backed by fbid {location_id}"
+                    in response_dict.get("message", "")
+                ):
                     raise NetworkError(
                         f"Location ID {location_id} doesn't exist on facebook places."
                     )
 
                 raise NetworkError(
-                    "Unable to upload photo.\n"
-                    f"Response: {response_dict}"
+                    f"Unable to upload photo.\nResponse: {response_dict}"
                 )
 
             return parse_uploaded_photo(response_dict.get("media", {}))
@@ -880,7 +906,9 @@ class Mobile:
                 "to a different network, or use reputed proxies."
             )
 
-    def upload_sidecar(self, children: list[SidecarChild], caption: str = "", location_id: str = "") -> UploadedSidecar:
+    def upload_sidecar(
+        self, children: list[SidecarChild], caption: str = "", location_id: str = ""
+    ) -> UploadedSidecar:
         """
         Uploads a sidecar post (multiple photos in a single post).
         :param children: Each photo's information (SidecarChild Object)
@@ -901,34 +929,35 @@ class Mobile:
                     "upload_id": child.upload_id,
                     "source_type": "4",
                     "custom_accessibility_caption": child.alt_text,
-                } for child in children
-            ]
+                }
+                for child in children
+            ],
         }
 
         # Add Location ID
-        if location_id != "": body["location"] = f"{{\"facebook_places_id\":\"{location_id}\"}}"
+        if location_id != "":
+            body["location"] = f'{{"facebook_places_id":"{location_id}"}}'
 
         # Hit Endpoint
         response: Response = self.session.post(
-            url=f"https://i.instagram.com/api/v1/media/configure_sidecar/",
-            data={
-                "signed_body": "SIGNATURE." + json.dumps(body)
-            }
+            url="https://i.instagram.com/api/v1/media/configure_sidecar/",
+            data={"signed_body": "SIGNATURE." + json.dumps(body)},
         )
 
         try:
             response_dict: dict = response.json()
 
             if response_dict.get("status", "") != "ok":
-
-                if f"NodeInvalidTypeException: Node backed by fbid {location_id}" in response_dict.get("message", ""):
+                if (
+                    f"NodeInvalidTypeException: Node backed by fbid {location_id}"
+                    in response_dict.get("message", "")
+                ):
                     raise NetworkError(
                         f"Location ID {location_id} doesn't exist on facebook places."
                     )
 
                 raise NetworkError(
-                    "Unable to upload sidecar.\n"
-                    f"Response: {response_dict}"
+                    f"Unable to upload sidecar.\nResponse: {response_dict}"
                 )
 
             return parse_uploaded_sidecar(response_dict)
@@ -948,9 +977,10 @@ class Mobile:
         """
 
         response: Response = self.session.post(
-            url=f"https://i.instagram.com/api/v1/accounts/update_bio_links/",
+            url="https://i.instagram.com/api/v1/accounts/update_bio_links/",
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
+                "signed_body": "SIGNATURE."
+                + json.dumps(
                     {
                         "_uid": self.user_id,
                         "_uuid": str(uuid4()),
@@ -958,12 +988,13 @@ class Mobile:
                             {
                                 "url": link.url,
                                 "title": link.title,
-                                "link_type": "external"
-                            } for link in bio_links
-                        ]
+                                "link_type": "external",
+                            }
+                            for link in bio_links
+                        ],
                     }
                 )
-            }
+            },
         )
 
         try:
@@ -971,14 +1002,18 @@ class Mobile:
 
             if response_dict.get("status", "") != "ok":
                 raise NetworkError(
-                    "Bio link(s) not removed.\n"
-                    f"Response: {response_dict}"
+                    f"Bio link(s) not removed.\nResponse: {response_dict}"
                 )
 
-            try: return [
-                link.get("link_id", 0) for link in response_dict.get("user", {}).get("bio_links", [])[-len(bio_links):]
-            ]
-            except IndexError: return []
+            try:
+                return [
+                    link.get("link_id", 0)
+                    for link in response_dict.get("user", {}).get("bio_links", [])[
+                        -len(bio_links):
+                    ]
+                ]
+            except IndexError:
+                return []
 
         except JSONDecodeError:
             raise NetworkError(
@@ -1005,16 +1040,13 @@ class Mobile:
         """
 
         response: Response = self.session.post(
-            url=f"https://i.instagram.com/api/v1/accounts/remove_bio_links/",
+            url="https://i.instagram.com/api/v1/accounts/remove_bio_links/",
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
-                    {
-                        "_uid": self.user_id,
-                        "_uuid": str(uuid4()),
-                        "link_ids": link_ids
-                    }
+                "signed_body": "SIGNATURE."
+                + json.dumps(
+                    {"_uid": self.user_id, "_uuid": str(uuid4()), "link_ids": link_ids}
                 )
-            }
+            },
         )
 
         try:
@@ -1022,8 +1054,7 @@ class Mobile:
 
             if response_dict.get("status", "") != "ok":
                 raise NetworkError(
-                    "Bio link(s) not removed.\n"
-                    f"Response: {response_dict}"
+                    f"Bio link(s) not removed.\nResponse: {response_dict}"
                 )
 
             return True
@@ -1050,7 +1081,9 @@ class Mobile:
         :return: Boolean
         """
 
-        return self.remove_bio_links([link.link_id for link in self.profile(self.username).bio_links])
+        return self.remove_bio_links(
+            [link.link_id for link in self.profile(self.username).bio_links]
+        )
 
     def private_info(self) -> PrivateInfo:
         """
@@ -1058,15 +1091,16 @@ class Mobile:
         :return: PrivateInfo Object
         """
 
-        response: Response = self.session.get(f"https://i.instagram.com/api/v1/accounts/current_user/?edit=true")
+        response: Response = self.session.get(
+            "https://i.instagram.com/api/v1/accounts/current_user/?edit=true"
+        )
 
         try:
             response_dict: dict = response.json()
 
             if response_dict.get("status", "") != "ok":
                 raise NetworkError(
-                    "Couldn't fetch private info.\n"
-                    f"Response: {response_dict}"
+                    f"Couldn't fetch private info.\nResponse: {response_dict}"
                 )
 
             return parse_private_info(response_dict.get("user", {}))
@@ -1087,9 +1121,10 @@ class Mobile:
         private_info: PrivateInfo = self.private_info()
 
         response: Response = self.session.post(
-            url=f"https://i.instagram.com/api/v1/accounts/edit_profile/",
+            url="https://i.instagram.com/api/v1/accounts/edit_profile/",
             data={
-                "signed_body": "SIGNATURE." + json.dumps(
+                "signed_body": "SIGNATURE."
+                + json.dumps(
                     {
                         "primary_profile_link_type": "PrimaryProfileLinkType_unspecified",
                         "phone_number": private_info.phone_number,
@@ -1100,10 +1135,10 @@ class Mobile:
                         "device_id": self.device_id,
                         "biography": private_info.biography,
                         "_uuid": str(uuid4()),
-                        "email": private_info.email
+                        "email": private_info.email,
                     }
                 )
-            }
+            },
         )
 
         try:
@@ -1111,8 +1146,7 @@ class Mobile:
 
             if response_dict.get("status", "") != "ok":
                 raise NetworkError(
-                    "Display name not updated.\n"
-                    f"Response: {response_dict}"
+                    f"Display name not updated.\nResponse: {response_dict}"
                 )
 
             return True

@@ -3,10 +3,9 @@ from ensta.structures.Following import Following
 
 def parse_followings_list(items: list[dict]) -> list[Following]:
 
-    followings = list()
+    followings = []
 
     for item in items:
-
         followings.append(
             Following(
                 user_id=str(item.get("pk")),
@@ -20,7 +19,7 @@ def parse_followings_list(items: list[dict]) -> list[Following]:
                 is_verified=item.get("is_verified"),
                 has_anonymous_profile_picture=item.get("has_anonymous_profile_picture"),
                 latest_reel_media=item.get("latest_reel_media"),
-                is_favorite=item.get("is_favorite")
+                is_favorite=item.get("is_favorite"),
             )
         )
 

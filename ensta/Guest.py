@@ -1,15 +1,25 @@
-import string
-import random
-import requests
 import dataclasses
+import random
+import string
+from collections.abc import Generator
 from json import JSONDecodeError
+
+import requests
+
+from .containers.Post import Post
+from .containers.PostUser import PostUser
 from .containers.Profile import Profile
 from .containers.ProfileHost import ProfileHost
 from .lib.Exceptions import APIError, NetworkError, RateLimitedError
-from .lib.WebHeaders import USER_AGENT, IG_APP_ID, ASBD_ID, api_headers, client_hints, csrf_token_from, describe_response
-from collections.abc import Generator
-from .containers.Post import Post
-from .containers.PostUser import PostUser
+from .lib.WebHeaders import (
+    ASBD_ID,
+    IG_APP_ID,
+    USER_AGENT,
+    api_headers,
+    client_hints,
+    csrf_token_from,
+    describe_response,
+)
 
 
 class Guest:
@@ -26,10 +36,15 @@ class Guest:
     def __init__(self, proxy: dict[str, str] | None = None) -> None:
         self.request_session = requests.Session()
         self.request_session.headers["user-agent"] = self.user_agent
-        self.csrf_token = "".join(random.choices(string.ascii_letters + string.digits, k=32))
-        self.request_session.cookies.set("csrftoken", self.csrf_token, domain=".instagram.com", path="/")
+        self.csrf_token = "".join(
+            random.choices(string.ascii_letters + string.digits, k=32)
+        )
+        self.request_session.cookies.set(
+            "csrftoken", self.csrf_token, domain=".instagram.com", path="/"
+        )
 
-        if proxy is not None: self.request_session.proxies.update(proxy)
+        if proxy is not None:
+            self.request_session.proxies.update(proxy)
 
     def username_availability(self, username: str) -> bool | None:
         username = username.replace(" ", "").lower()
@@ -38,7 +53,7 @@ class Guest:
             "email": f"{username}@{self.csrf_token}.com",
             "username": username,
             "first_name": username.capitalize(),
-            "opt_into_one_tap": False
+            "opt_into_one_tap": False,
         }
         request_headers = {
             "accept": "*/*",
@@ -57,14 +72,14 @@ class Guest:
             "x-instagram-ajax": "1007614758",
             "x-requested-with": "XMLHttpRequest",
             "Referer": "https://www.instagram.com/accounts/emailsignup/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         try:
             http_response = self.request_session.post(
                 "https://www.instagram.com/api/v1/web/accounts/web_create_ajax/attempt/",
                 headers=request_headers,
-                data=body_json
+                data=body_json,
             )
             response_json = http_response.json()
 
@@ -73,11 +88,14 @@ class Guest:
         except JSONDecodeError:
             raise NetworkError("HTTP Response is not a valid JSON.")
 
-    def profile(self, username: str, __session__: requests.Session | None = None) -> Profile | ProfileHost | None:
+    def profile(
+        self, username: str, __session__: requests.Session | None = None
+    ) -> Profile | ProfileHost | None:
         username: str = username.replace(" ", "").lower()
 
         session: requests.Session = __session__
-        if __session__ is None: session: requests.Session = self.request_session
+        if __session__ is None:
+            session: requests.Session = self.request_session
 
         request_headers: dict = {
             "accept": "*/*",
@@ -94,123 +112,166 @@ class Guest:
             "x-ig-www-claim": self.x_ig_www_claim,
             "x-requested-with": "XMLHttpRequest",
             "Referer": f"https://www.instagram.com/{username}/",
-            "Referrer-Policy": "strict-origin-when-cross-origin"
+            "Referrer-Policy": "strict-origin-when-cross-origin",
         }
 
         http_response: requests.Response = session.get(
             f"https://www.instagram.com/api/v1/users/web_profile_info/?username={username}",
             headers=request_headers,
-            allow_redirects=False
+            allow_redirects=False,
         )
 
         if http_response.status_code == 302:
-            raise RateLimitedError(
-                "Your IP Address has been temporarily flagged, maybe because you made too many requests. "
-                "Please wait for some time, or switch to a different WiFi network, or use proxies. "
-                "And be careful next time."
-            ) if __session__ is None else RateLimitedError(
-                "Your actions are being temporarily limited, maybe because "
-                "Instagram suspected automated behaviour on your account. "
-                "Please wait for some time, or use a different account. "
-                "And be careful next time to avoid a permanent ban."
+            raise (
+                RateLimitedError(
+                    "Your IP Address has been temporarily flagged, maybe because you made too many requests. "
+                    "Please wait for some time, or switch to a different WiFi network, or use proxies. "
+                    "And be careful next time."
+                )
+                if __session__ is None
+                else RateLimitedError(
+                    "Your actions are being temporarily limited, maybe because "
+                    "Instagram suspected automated behaviour on your account. "
+                    "Please wait for some time, or use a different account. "
+                    "And be careful next time to avoid a permanent ban."
+                )
             )
 
         try:
             response_json: dict = http_response.json()
 
-            if "status" in response_json:
-                if response_json["status"] == "ok" and "data" in response_json:
-                    if "user" in response_json["data"]:
-                        try:
-                            data: dict = response_json["data"]["user"]
+            if (
+                response_json.get("status") == "ok"
+                and "data" in response_json
+                and "user" in response_json["data"]
+            ):
+                try:
+                    data: dict = response_json["data"]["user"]
 
-                            if data is None:
-                                raise APIError("User object not found inside HTTP response.")
+                    if data is None:
+                        raise APIError(
+                            "User object not found inside HTTP response."
+                        )
 
-                            profile = Profile(
-                                raw=data,
-                                biography=data["biography"],
-                                biography_links=data["bio_links"],
-                                country_block=data["country_block"],
-                                full_name=data["full_name"],
-                                follower_count=data["edge_followed_by"]["count"],
-                                following_count=data["edge_follow"]["count"],
-                                user_id=data["id"],
-                                category_name=data["category_name"],
-                                is_business_account=data["is_business_account"],
-                                is_professional_account=data["is_professional_account"],
-                                is_supervision_enabled=data["is_supervision_enabled"],
-                                is_joined_recently=data["is_joined_recently"],
-                                is_private=data["is_private"],
-                                is_verified=data["is_verified"],
-                                profile_picture_url=data["profile_pic_url"],
-                                profile_picture_url_hd=data["profile_pic_url_hd"],
-                                pronouns=data["pronouns"],
-                                has_ar_effects=data["has_ar_effects"],
-                                has_clips=data["has_clips"],
-                                has_guides=data["has_guides"],
-                                has_channel=data["has_channel"],
-                                highlight_count=data["highlight_reel_count"],
-                                hide_like_and_view_counts=data["hide_like_and_view_counts"],
-                                is_embeds_disabled=data["is_embeds_disabled"],
-                                is_verified_by_mv4b=data["is_verified_by_mv4b"],
-                                should_show_category=data["should_show_category"],
-                                should_show_public_contacts=data["should_show_public_contacts"],
-                                show_account_transparency_details=data["show_account_transparency_details"],
-                                total_post_count=data["edge_owner_to_timeline_media"]["count"]
-                            )
+                    profile = Profile(
+                        raw=data,
+                        biography=data["biography"],
+                        biography_links=data["bio_links"],
+                        country_block=data["country_block"],
+                        full_name=data["full_name"],
+                        follower_count=data["edge_followed_by"]["count"],
+                        following_count=data["edge_follow"]["count"],
+                        user_id=data["id"],
+                        category_name=data["category_name"],
+                        is_business_account=data["is_business_account"],
+                        is_professional_account=data["is_professional_account"],
+                        is_supervision_enabled=data["is_supervision_enabled"],
+                        is_joined_recently=data["is_joined_recently"],
+                        is_private=data["is_private"],
+                        is_verified=data["is_verified"],
+                        profile_picture_url=data["profile_pic_url"],
+                        profile_picture_url_hd=data["profile_pic_url_hd"],
+                        pronouns=data["pronouns"],
+                        has_ar_effects=data["has_ar_effects"],
+                        has_clips=data["has_clips"],
+                        has_guides=data["has_guides"],
+                        has_channel=data["has_channel"],
+                        highlight_count=data["highlight_reel_count"],
+                        hide_like_and_view_counts=data[
+                            "hide_like_and_view_counts"
+                        ],
+                        is_embeds_disabled=data["is_embeds_disabled"],
+                        is_verified_by_mv4b=data["is_verified_by_mv4b"],
+                        should_show_category=data["should_show_category"],
+                        should_show_public_contacts=data[
+                            "should_show_public_contacts"
+                        ],
+                        show_account_transparency_details=data[
+                            "show_account_transparency_details"
+                        ],
+                        total_post_count=data["edge_owner_to_timeline_media"][
+                            "count"
+                        ],
+                    )
 
-                            if __session__ is not None:
-                                profile_host = ProfileHost()
+                    if __session__ is not None:
+                        profile_host = ProfileHost()
 
-                                for key, value in dataclasses.asdict(profile).items():
-                                    setattr(profile_host, key, value)
+                        for key, value in dataclasses.asdict(profile).items():
+                            setattr(profile_host, key, value)
 
-                                profile_host.blocked_by_viewer = data["blocked_by_viewer"]
-                                profile_host.followed_by_viewer = data["followed_by_viewer"]
-                                profile_host.follows_viewer = data["follows_viewer"]
-                                profile_host.has_blocked_viewer = data["has_blocked_viewer"]
-                                profile_host.has_requested_viewer = data["has_requested_viewer"]
-                                profile_host.is_guardian_of_viewer = data["is_guardian_of_viewer"]
-                                profile_host.is_supervised_by_viewer = data["is_supervised_by_viewer"]
-                                profile_host.requested_by_viewer = data["requested_by_viewer"]
-                                profile_host.mutual_follower_count = data["edge_mutual_followed_by"]["count"]
+                        profile_host.blocked_by_viewer = data[
+                            "blocked_by_viewer"
+                        ]
+                        profile_host.followed_by_viewer = data[
+                            "followed_by_viewer"
+                        ]
+                        profile_host.follows_viewer = data["follows_viewer"]
+                        profile_host.has_blocked_viewer = data[
+                            "has_blocked_viewer"
+                        ]
+                        profile_host.has_requested_viewer = data[
+                            "has_requested_viewer"
+                        ]
+                        profile_host.is_guardian_of_viewer = data[
+                            "is_guardian_of_viewer"
+                        ]
+                        profile_host.is_supervised_by_viewer = data[
+                            "is_supervised_by_viewer"
+                        ]
+                        profile_host.requested_by_viewer = data[
+                            "requested_by_viewer"
+                        ]
+                        profile_host.mutual_follower_count = data[
+                            "edge_mutual_followed_by"
+                        ]["count"]
 
-                                return profile_host
+                        return profile_host
 
-                            return profile
-                        except KeyError:
-                            raise APIError()
+                    return profile
+                except KeyError:
+                    raise APIError()
         except JSONDecodeError:
-            raise NetworkError("HTTP Response is not a valid JSON. " + describe_response(http_response))
+            raise NetworkError(
+                "HTTP Response is not a valid JSON. " + describe_response(http_response)
+            )
 
-    def get_uid(self, username: str, __session__: requests.Session | None = None) -> str | None:
+    def get_uid(
+        self, username: str, __session__: requests.Session | None = None
+    ) -> str | None:
         username: str = username.strip().lower().replace(" ", "")
         response: Profile | None = self.profile(username, __session__)
 
-        if response.user_id is not None:
+        if response is not None and response.user_id is not None:
             return response.user_id.replace(" ", "")
 
-    def get_username(self, uid: str | int, __session__: requests.Session | None = None) -> str | None:
-        uid = uid.replace(" ", "")
+    def get_username(
+        self, uid: str | int, __session__: requests.Session | None = None
+    ) -> str | None:
+        uid = str(uid).replace(" ", "")
 
         request_headers = {
             "User-Agent": "Instagram 76.0.0.15.395 Android (24/7.0; 640dpi; 1440x2560; "
-                          "samsung; SM-G930F; herolte; samsungexynos8890; en_US; 138226743)"
+            "samsung; SM-G930F; herolte; samsungexynos8890; en_US; 138226743)"
         }
 
         try:
             session: requests.Session = __session__
-            if __session__ is None: session: requests.Session = self.request_session
+            if __session__ is None:
+                session: requests.Session = self.request_session
 
-            http_response = session.get(f"https://i.instagram.com/api/v1/users/{uid}/info/", headers=request_headers)
+            http_response = session.get(
+                f"https://i.instagram.com/api/v1/users/{uid}/info/",
+                headers=request_headers,
+            )
             response_json = http_response.json()
 
-            if "status" in response_json \
-                    and response_json["status"] == "ok" \
-                    and "user" in response_json \
-                    and "username" in response_json["user"]:
-
+            if (
+                "status" in response_json
+                and response_json["status"] == "ok"
+                and "user" in response_json
+                and "username" in response_json["user"]
+            ):
                 return response_json["user"]["username"].replace(" ", "").lower()
 
         except JSONDecodeError:
@@ -236,12 +297,17 @@ class Guest:
         username = username.replace(" ", "").lower()
 
         session: requests.Session = __session__
-        if __session__ is None: session: requests.Session = self.request_session
+        if __session__ is None:
+            session: requests.Session = self.request_session
 
         if user_id is not None:
-            feed_url = f"https://www.instagram.com/api/v1/feed/user/{str(user_id).strip()}/"
+            feed_url = (
+                f"https://www.instagram.com/api/v1/feed/user/{str(user_id).strip()}/"
+            )
         else:
-            feed_url = f"https://www.instagram.com/api/v1/feed/user/{username}/username/"
+            feed_url = (
+                f"https://www.instagram.com/api/v1/feed/user/{username}/username/"
+            )
 
         current_max_id = ""
         generated_count = 0
@@ -271,7 +337,8 @@ class Guest:
                 )
 
                 claim = http_response.headers.get("x-ig-set-www-claim")
-                if claim: self.x_ig_www_claim = claim
+                if claim:
+                    self.x_ig_www_claim = claim
 
                 if http_response.status_code in (301, 302, 303, 307, 308):
                     yield None
@@ -285,38 +352,49 @@ class Guest:
                     response_json = http_response.json()
                 except JSONDecodeError:
                     yield None
-                    raise NetworkError("HTTP Response is not a valid JSON. " + describe_response(http_response))
+                    raise NetworkError(
+                        "HTTP Response is not a valid JSON. "
+                        + describe_response(http_response)
+                    )
 
-                if response_json.get("require_login") or http_response.status_code in (401, 403):
+                if response_json.get("require_login") or http_response.status_code in (
+                    401,
+                    403,
+                ):
                     yield None
                     raise RateLimitedError(
-                        "Instagram requires a logged-in session for this feed. " + describe_response(http_response)
+                        "Instagram requires a logged-in session for this feed. "
+                        + describe_response(http_response)
                     )
 
                 if "status" not in response_json or "items" not in response_json:
                     yield None
                     raise NetworkError(
-                        "HTTP response doesn't include 'status' or 'items' node. " + describe_response(http_response)
+                        "HTTP response doesn't include 'status' or 'items' node. "
+                        + describe_response(http_response)
                     )
 
                 if response_json["status"] != "ok":
                     yield None
-                    
+
                     if response_json.get("message", "") == "checkpoint_required":
                         raise RateLimitedError(
                             "IP Temporarily Flagged: Wait for some time, or switch "
                             "to a different WiFi Network, or use proxies."
                         )
 
-                    raise NetworkError("Request failed. " + describe_response(http_response))
+                    raise NetworkError(
+                        "Request failed. " + describe_response(http_response)
+                    )
 
                 for each_item in response_json["items"]:
                     if generated_count < count or count == 0:
-
                         yield self.__process_post_data(each_item)
                         generated_count += 1
 
-                if (generated_count < count or count == 0) and "next_max_id" in response_json:
+                if (
+                    generated_count < count or count == 0
+                ) and "next_max_id" in response_json:
                     current_max_id = response_json["next_max_id"]
                 else:
                     return None
@@ -434,9 +512,13 @@ class Guest:
 
         if user_data is not None:
             user: PostUser = PostUser(
-                has_anonymous_profile_picture=user_data.get("has_anonymous_profile_picture", False),
+                has_anonymous_profile_picture=user_data.get(
+                    "has_anonymous_profile_picture", False
+                ),
                 fbid_v2=user_data.get("fbid_v2", ""),
-                transparency_product_enabled=user_data.get("transparency_product_enabled", False),
+                transparency_product_enabled=user_data.get(
+                    "transparency_product_enabled", False
+                ),
                 is_favorite=user_data.get("is_favorite", False),
                 is_unpublished=user_data.get("is_unpublished", False),
                 uid=user_data.get("pk", ""),
@@ -447,10 +529,16 @@ class Guest:
                 profile_picture_id=user_data.get("profile_pic_id", ""),
                 profile_picture_url=user_data.get("profile_pic_url", ""),
                 account_badges=user_data.get("account_badges", []),
-                feed_post_reshare_disabled=user_data.get("feed_post_reshare_disabled", False),
-                show_account_transparency_details=user_data.get("show_account_transparency_details", False),
-                third_party_downloads_enabled=user_data.get("third_party_downloads_enabled", 0),
-                latest_reel_media=user_data.get("latest_reel_media", 0)
+                feed_post_reshare_disabled=user_data.get(
+                    "feed_post_reshare_disabled", False
+                ),
+                show_account_transparency_details=user_data.get(
+                    "show_account_transparency_details", False
+                ),
+                third_party_downloads_enabled=user_data.get(
+                    "third_party_downloads_enabled", 0
+                ),
+                latest_reel_media=user_data.get("latest_reel_media", 0),
             )
 
         coauthors = []
@@ -472,11 +560,19 @@ class Guest:
             media_type=data.get("media_type", 0),
             code=data.get("code", ""),
             caption_is_edited=data.get("caption_is_edited", False),
-            original_media_has_visual_reply_media=data.get("original_media_has_visual_reply_media", False),
-            like_and_view_counts_disabled=data.get("like_and_view_counts_disabled", False),
+            original_media_has_visual_reply_media=data.get(
+                "original_media_has_visual_reply_media", False
+            ),
+            like_and_view_counts_disabled=data.get(
+                "like_and_view_counts_disabled", False
+            ),
             can_viewer_save=data.get("can_viewer_save", False),
-            profile_grid_control_enabled=data.get("profile_grid_control_enabled", False),
-            is_comments_gif_composer_enabled=data.get("is_comments_gif_composer_enabled", False),
+            profile_grid_control_enabled=data.get(
+                "profile_grid_control_enabled", False
+            ),
+            is_comments_gif_composer_enabled=data.get(
+                "is_comments_gif_composer_enabled", False
+            ),
             comment_threading_enabled=data.get("comment_threading_enabled", False),
             comment_count=data.get("comment_count", 0),
             has_liked=data.get("has_liked", False),
@@ -497,7 +593,9 @@ class Guest:
             has_shared_to_fb=data.get("has_shared_to_fb", False),
             is_unified_video=data.get("is_unified_video", False),
             should_request_ads=data.get("should_request_ads", False),
-            is_visual_reply_commenter_notice_enabled=data.get("is_visual_reply_commenter_notice_enabled", False),
+            is_visual_reply_commenter_notice_enabled=data.get(
+                "is_visual_reply_commenter_notice_enabled", False
+            ),
             commerciality_status=data.get("commerciality_status", ""),
             explore_hide_comments=data.get("explore_hide_comments", False),
             has_delayed_metadata=data.get("has_delayed_metadata", False),

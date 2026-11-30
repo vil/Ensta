@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class ReturnedBioLink:
-
     """
     Stores a single returned biography link's information e.g. - Link Title, Link URL, Link ID, etc.
     """

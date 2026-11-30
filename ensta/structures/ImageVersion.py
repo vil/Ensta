@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class ImageVersion:
-
     """
     Stores post's image version information e.g. - Image URL, Width, Height, etc.
     """

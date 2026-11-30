@@ -1,16 +1,18 @@
-from requests import Session, Response
-from .containers.Inbox import Inbox
-from uuid import uuid4
-import string
 import random
-from .lib.Exceptions import FileTypeError, NetworkError
+import string
 from json import JSONDecodeError
 from pathlib import Path
+from uuid import uuid4
+
+from requests import Response, Session
+
 from ensta.Utils import fb_uploader
+
+from .containers.Inbox import Inbox
+from .lib.Exceptions import FileTypeError, NetworkError
 
 
 class Direct:
-
     session: Session
     device_id: str
 
@@ -35,7 +37,7 @@ class Direct:
         :return: Boolean (Message sent or not)
         """
 
-        mutation_token: str = str().join(random.choices(string.digits, k=19))
+        mutation_token: str = "".join(random.choices(string.digits, k=19))
 
         response: Response = self.session.post(
             url="https://i.instagram.com/api/v1/direct_v2/threads/broadcast/text/",
@@ -53,8 +55,8 @@ class Direct:
                 "_uuid": str(uuid4()),
                 "btt_dual_send": False,
                 "is_ae_dual_send": False,
-                "offline_threading_id": mutation_token
-            }
+                "offline_threading_id": mutation_token,
+            },
         )
 
         try:
@@ -73,9 +75,7 @@ class Direct:
         media_path: Path = Path(media_path)
 
         if media_path.suffix not in (".jpg", ".jpeg"):
-            raise FileTypeError(
-                "Only jpg and jpeg image types can be uploaded."
-            )
+            raise FileTypeError("Only jpg and jpeg image types can be uploaded.")
 
         with open(media_path, "rb") as file:
             media_data: bytes = file.read()
@@ -93,9 +93,9 @@ class Direct:
                 "x-entity-type": "image/jpeg",
                 "x-entity-length": media_length,
                 "offset": "0",
-                "image_type": "FILE_ATTACHMENT"
+                "image_type": "FILE_ATTACHMENT",
             },
-            data=media_data
+            data=media_data,
         )
 
         try:
@@ -116,7 +116,7 @@ class Direct:
         :return: Boolean (Photo sent or not)
         """
 
-        mutation_token: str = str().join(random.choices(string.digits, k=19))
+        mutation_token: str = "".join(random.choices(string.digits, k=19))
 
         response: Response = self.session.post(
             url="https://i.instagram.com/api/v1/direct_v2/threads/broadcast/photo_attachment/",
@@ -134,8 +134,8 @@ class Direct:
                 "allow_full_aspect_ratio": True,
                 "btt_dual_send": False,
                 "is_ae_dual_send": False,
-                "offline_threading_id": mutation_token
-            }
+                "offline_threading_id": mutation_token,
+            },
         )
 
         try:

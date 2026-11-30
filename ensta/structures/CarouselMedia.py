@@ -1,10 +1,10 @@
 from dataclasses import dataclass
+
 from .ImageVersion import ImageVersion
 
 
 @dataclass
 class CarouselMedia:
-
     """
     Stores each uploaded carousel media's information e.g. - Media ID, Uploaded Time, Caption, etc.
     """

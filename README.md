@@ -20,6 +20,10 @@ Read the [**pre-requisites**](https://github.com/diezo/Ensta/wiki/Pre%E2%80%90re
 
     pip install ensta
 
+## Development
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for setting up the local Pipenv environment, running tests, formatting, and debugging tests.
+
 ## Example
 Fetching profile info by username:
 ```python

@@ -32,9 +32,7 @@ PROFILE_POSTS_CONNECTION: str = "xdt_api__v1__feed__user_timeline_graphql_connec
 def client_hints() -> dict[str, str]:
     """Return the ``sec-ch-ua*`` client hint headers matching ``USER_AGENT``."""
 
-    brands = (
-        f'"Chromium";v="{CHROME_MAJOR}", "Not=A?Brand";v="24", "Google Chrome";v="{CHROME_MAJOR}"'
-    )
+    brands = f'"Chromium";v="{CHROME_MAJOR}", "Not=A?Brand";v="24", "Google Chrome";v="{CHROME_MAJOR}"'
     full_brands = (
         f'"Chromium";v="{CHROME_MAJOR}.0.0.0", "Not=A?Brand";v="24.0.0.0", '
         f'"Google Chrome";v="{CHROME_MAJOR}.0.0.0"'

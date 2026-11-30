@@ -1,11 +1,11 @@
 from .Exceptions import (
-    NetworkError,
-    SessionError,
-    IdentifierError,
-    DevelopmentError,
-    AuthenticationError,
     APIError,
+    AuthenticationError,
     ConversionError,
+    DevelopmentError,
     FileTypeError,
-    RateLimitedError
+    IdentifierError,
+    NetworkError,
+    RateLimitedError,
+    SessionError,
 )

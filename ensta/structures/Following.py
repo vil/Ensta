@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class Following:
-
     """
     Stores single following information e.g. - Full Name, Username, Profile Picture Url, etc.
     """

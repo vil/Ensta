@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class SidecarChild:
-
     """
     Stores single sidecar's child information e.g. - UploadID, Alt Text etc.
     """

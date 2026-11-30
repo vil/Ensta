@@ -22,5 +22,5 @@ def parse_private_info(information: dict) -> PrivateInfo:
         is_verified=information.get("is_verified"),
         profile_pic_url=information.get("profile_pic_url"),
         trusted_username=information.get("trusted_username"),
-        trust_days=information.get("trust_days")
+        trust_days=information.get("trust_days"),
     )

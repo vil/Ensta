@@ -1,10 +1,10 @@
 from dataclasses import dataclass
+
 from .Profile import Profile
 
 
 @dataclass(frozen=False)
 class ProfileHost(Profile):
-
     blocked_by_viewer: bool = None
     followed_by_viewer: bool = None
     follows_viewer: bool = None

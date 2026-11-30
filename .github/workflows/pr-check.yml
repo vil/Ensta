@@ -29,9 +29,11 @@ jobs:
         if: steps.cache-pipenv.outputs.cache-hit != 'true'
         run: |
           pipenv install --dev
-      - name: Run lint
+      - name: Run formatting check
         run: |
           pipenv run format || (echo "::error file={name},line={line},endLine={endLine},title={title}::{message}" && exit 1)
+      - name: Run Ruff
+        run: pipenv run lint
 
   test:
     name: "Running tests"

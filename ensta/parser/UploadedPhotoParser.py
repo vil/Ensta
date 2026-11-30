@@ -1,4 +1,5 @@
-from ensta.structures import UploadedPhoto, Caption, ImageVersion
+from ensta.structures import Caption, ImageVersion, UploadedPhoto
+
 from .CaptionParser import parse_caption
 from .ImageVersionsParser import parse_image_versions
 
@@ -6,7 +7,9 @@ from .ImageVersionsParser import parse_image_versions
 def parse_uploaded_photo(information: dict) -> UploadedPhoto:
 
     caption: Caption = parse_caption(information.get("caption", {}))
-    image_versions: list[ImageVersion] = parse_image_versions(information.get("image_versions2", {}).get("candidates", []))
+    image_versions: list[ImageVersion] = parse_image_versions(
+        information.get("image_versions2", {}).get("candidates", [])
+    )
 
     return UploadedPhoto(
         taken_at=information.get("taken_at"),
@@ -21,11 +24,15 @@ def parse_uploaded_photo(information: dict) -> UploadedPhoto:
         is_unified_video=information.get("is_unified_video"),
         is_quiet_post=information.get("is_quiet_post"),
         media_type=information.get("media_type"),
-        share_url=f"https://instagram.com/p/{information.get('code')}" if information.get("code", "") != "" else None,
+        share_url=f"https://instagram.com/p/{information.get('code')}"
+        if information.get("code", "") != ""
+        else None,
         code=information.get("code"),
         caption=caption,
         image_versions=image_versions,
         original_width=information.get("original_width"),
         original_height=information.get("original_height"),
-        can_view_more_preview_comments=information.get("can_view_more_preview_comments")
+        can_view_more_preview_comments=information.get(
+            "can_view_more_preview_comments"
+        ),
     )

@@ -1,5 +1,6 @@
-from .PostUser import PostUser
 from dataclasses import dataclass, field
+
+from .PostUser import PostUser
 
 
 @dataclass(frozen=False)

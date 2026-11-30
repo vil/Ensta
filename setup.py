@@ -2,9 +2,10 @@ from distutils.core import setup
 from pathlib import Path
 
 version = "5.2.11"
-long_description = (Path(__file__).parent / "README.md").read_text(encoding="utf-8").replace(
-    "[!IMPORTANT]",
-    "**Important:**"
+long_description = (
+    (Path(__file__).parent / "README.md")
+    .read_text(encoding="utf-8")
+    .replace("[!IMPORTANT]", "**Important:**")
 )
 
 setup(
@@ -15,7 +16,7 @@ setup(
         "ensta.lib",
         "ensta.containers",
         "ensta.structures",
-        "ensta.parser"
+        "ensta.parser",
     ],
     version=version,
     license="MIT",
@@ -46,7 +47,7 @@ setup(
         "igtv",
         "instagram-automation",
         "reels",
-        "instagram-feed"
+        "instagram-feed",
     ],
     install_requires=[
         "requests",
@@ -55,7 +56,7 @@ setup(
         "cryptography",
         "pyotp",
         "ntplib",
-        "pyquery"
+        "pyquery",
     ],
     classifiers=[
         "Development Status :: 5 - Production/Stable",
@@ -63,6 +64,6 @@ setup(
         "Topic :: Software Development :: Build Tools",
         "License :: OSI Approved :: MIT License",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.10"
-    ]
+        "Programming Language :: Python :: 3.10",
+    ],
 )

@@ -3,10 +3,9 @@ from ensta.structures.Follower import Follower
 
 def parse_followers_list(items: list[dict]) -> list[Follower]:
 
-    followers = list()
+    followers = []
 
     for item in items:
-
         followers.append(
             Follower(
                 user_id=str(item.get("pk")),
@@ -19,7 +18,7 @@ def parse_followers_list(items: list[dict]) -> list[Follower]:
                 profile_picture_url=item.get("profile_pic_url"),
                 is_verified=item.get("is_verified"),
                 has_anonymous_profile_picture=item.get("has_anonymous_profile_picture"),
-                latest_reel_media=item.get("latest_reel_media")
+                latest_reel_media=item.get("latest_reel_media"),
             )
         )
 

@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class Caption:
-
     """
     Stores post's caption information e.g. - Text, Created At, etc.
     """

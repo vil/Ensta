@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from json import JSONDecodeError
+from pathlib import Path
 
 
 class SessionManager:
@@ -12,11 +13,7 @@ class SessionManager:
 
     @staticmethod
     def save_to_file(
-            folder_name: str,
-            identifier: str,
-            password: str,
-            phone_id: str,
-            instance: any
+        folder_name: str, identifier: str, password: str, phone_id: str, instance: any
     ) -> None:
 
         # Calculate Hashes
@@ -27,7 +24,9 @@ class SessionManager:
         SessionManager.create_folder(folder_name)
 
         # Write Session To File
-        with open(f"{folder_name}/{identifier_hash}.json", "w", encoding="utf-8") as file:
+        with open(
+            f"{folder_name}/{identifier_hash}.json", "w", encoding="utf-8"
+        ) as file:
             file.write(
                 json.dumps(
                     {
@@ -37,17 +36,14 @@ class SessionManager:
                         "password_hash": password_hash,
                         "identifier": identifier,
                         "phone_id": phone_id,
-                        "device_id": instance.device_id
-                    }, indent=4
+                        "device_id": instance.device_id,
+                    },
+                    indent=4,
                 )
             )
 
     @staticmethod
-    def load_from_file(
-            identifier: str,
-            password: str,
-            folder_name: str
-    ) -> dict:
+    def load_from_file(identifier: str, password: str, folder_name: str) -> dict:
 
         # Calculate Hashes
         identifier_hash: str = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
@@ -57,12 +53,15 @@ class SessionManager:
         session_path: str = f"{folder_name}/{identifier_hash}.json"
 
         # 'Session' File Doesn't Exist?
-        if not os.path.exists(session_path): return dict()
+        if not os.path.exists(session_path):
+            return {}
 
         # Read Session Data: JSON
         with open(session_path, "r") as file:
-            try: content: dict = json.loads(file.read().strip())
-            except JSONDecodeError: return dict()
+            try:
+                content: dict = json.loads(file.read().strip())
+            except JSONDecodeError:
+                return {}
 
         # Password Hash Matches?
         """
@@ -72,11 +71,12 @@ class SessionManager:
 
         Hope the explanation was good enough :)
         """
-        if content.get("password_hash", "") != password_hash: return dict()
+        if content.get("password_hash", "") != password_hash:
+            return {}
 
         # Return Session Data: It's in Good Condition!
         return content
 
     @staticmethod
     def create_folder(name: str):
-        if not os.path.exists(name) or not os.path.isdir(name): os.mkdir(name)
+        Path(name).mkdir(parents=True, exist_ok=True)
